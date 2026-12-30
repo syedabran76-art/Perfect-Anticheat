@@ -11,3 +11,12 @@ dependencies:
     packetevents:
       load: BEFORE
       required: true
+commands:
+  perfectac:
+    description: Perfect Anticheat administrative diagnostics and configuration.
+    permission: perfectanticheat.admin
+    usage: /perfectac <status|alerts|profile|check|export>
+permissions:
+  perfectanticheat.admin:
+    description: Allows access to Perfect Anticheat admin commands and alerts.
+    default: op

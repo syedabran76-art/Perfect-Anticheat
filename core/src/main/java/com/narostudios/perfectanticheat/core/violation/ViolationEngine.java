@@ -6,6 +6,10 @@ import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.config.AnticheatConfig;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,14 +17,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Thread-safe, decaying violation tracker with per-player disconnect eviction.
+ * Thread-safe, decaying violation tracker with alert history buffer and per-player disconnect eviction.
  */
 public final class ViolationEngine {
     private record VlEntry(double vl, long lastNanos) {
     }
 
+    private static final int MAX_RECENT_ALERTS = 128;
+
     private final AnticheatConfig config;
     private final Map<UUID, Map<String, VlEntry>> violationLevels = new ConcurrentHashMap<>();
+    private final Deque<ViolationEvent> recentAlerts = new ArrayDeque<>(MAX_RECENT_ALERTS);
 
     public ViolationEngine(AnticheatConfig config) {
         this.config = config;
@@ -42,7 +49,7 @@ public final class ViolationEngine {
 
             double updated = decayed + result.severity();
             if (updated >= config.alertThreshold()) {
-                emitted.set(new ViolationEvent(
+                ViolationEvent ev = new ViolationEvent(
                         playerId,
                         playerName,
                         check.name(),
@@ -51,7 +58,14 @@ public final class ViolationEngine {
                         result.confidence(),
                         result.evidence(),
                         Instant.now()
-                ));
+                );
+                emitted.set(ev);
+                synchronized (recentAlerts) {
+                    if (recentAlerts.size() >= MAX_RECENT_ALERTS) {
+                        recentAlerts.removeFirst();
+                    }
+                    recentAlerts.addLast(ev);
+                }
             }
             return new VlEntry(updated, nowNanos);
         });
@@ -66,6 +80,22 @@ public final class ViolationEngine {
         }
         VlEntry entry = playerMap.get(checkName);
         return entry != null ? entry.vl() : 0.0;
+    }
+
+    public Map<String, Double> snapshotFor(UUID playerId) {
+        Map<String, VlEntry> playerMap = violationLevels.get(playerId);
+        if (playerMap == null) {
+            return Map.of();
+        }
+        Map<String, Double> out = new HashMap<>();
+        playerMap.forEach((k, v) -> out.put(k, v.vl()));
+        return Map.copyOf(out);
+    }
+
+    public List<ViolationEvent> recentAlerts() {
+        synchronized (recentAlerts) {
+            return List.copyOf(recentAlerts);
+        }
     }
 
     public void remove(UUID playerId) {

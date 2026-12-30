@@ -13,11 +13,20 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-java@3a4f6e1af504cf6a3185b2896a50270b9f5a9371 # v4.7.0
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Run Gradle Check
-        run: gradle check --no-daemon --console=plain
+      - uses: gradle/actions/setup-gradle@417ae3ccd767c252f5661f1ace9f835f9654f2b5 # v4.3.1
+      - name: Run Gradle Check & Build Plugin JAR
+        run: gradle check :paper:jar --no-daemon --console=plain
+      - name: Generate SHA256SUMS
+        run: sha256sum paper/build/libs/PerfectAnticheat-*.jar > paper/build/libs/SHA256SUMS.txt
+      - name: Upload Release Candidate Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b5bcdb05012b8b441ba813497 # v4.6.2
+        with:
+          name: perfect-anticheat-rc
+          path: |
+            paper/build/libs/PerfectAnticheat-*.jar
+            paper/build/libs/SHA256SUMS.txt

@@ -1,0 +1,17 @@
+name: Bug Report
+description: Report a crash, build failure, or core engine bug
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version / Commit
+      placeholder: "0.1.0-SNAPSHOT / commit hash"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps & Logs
+    validations:
+      required: true

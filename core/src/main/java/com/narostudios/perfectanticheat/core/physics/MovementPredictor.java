@@ -1,5 +1,6 @@
 package com.narostudios.perfectanticheat.core.physics;
 
+import com.narostudios.perfectanticheat.api.EnvironmentContext;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 
 /**
@@ -18,6 +19,21 @@ public final class MovementPredictor {
             return 0.0;
         }
         return (previousDeltaY - GRAVITY) * VERTICAL_DRAG;
+    }
+
+    public double maxHorizontalEnvelope(double baseLimit, EnvironmentContext env, double rttMs, double maxRttMs) {
+        double envFactor = 1.0;
+        if (env.onIce()) {
+            envFactor *= 1.45;
+        }
+        if (env.hasSpeedEffect()) {
+            envFactor *= 1.40;
+        }
+        if (env.knockbackGrace()) {
+            envFactor *= 1.85;
+        }
+        double latencyGrace = Math.min(rttMs, maxRttMs) * 0.0008;
+        return (baseLimit * envFactor * env.tpsToleranceFactor()) + latencyGrace;
     }
 
     public double horizontalDistance(PacketFrame current, PacketFrame previous) {

@@ -1,55 +1,81 @@
 package com.narostudios.perfectanticheat.core;
 
+import com.narostudios.perfectanticheat.api.EnvironmentContext;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 import com.narostudios.perfectanticheat.api.PacketType;
+import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.config.AnticheatConfig;
+import com.narostudios.perfectanticheat.core.replay.DebugSnapshot;
 import com.narostudios.perfectanticheat.core.replay.PacketReplayRecorder;
 import net.jqwik.api.*;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class PacketEngineTest {
 
     @Test
-    void legitimateSprintDoesNotTriggerAlerts() {
+    void legitimateSprintAndHighLatencyAndLowTpsDoNotFalseFlag() {
         PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
         UUID player = UUID.randomUUID();
+        var state = engine.stateEngine().getOrCreate(player);
+        state.registerPendingPing(1L, 0L);
+        engine.process("LegitLag", new PacketFrame(player, PacketType.KEEP_ALIVE_ACK, 260_000_000L, 0, 0, 0, 0f, 0f, true, false, false, 0, 1L));
 
-        for (int tick = 1; tick <= 40; tick++) {
+        EnvironmentContext lagEnv = new EnvironmentContext(false, false, false, false, false, false, 16.5);
+        int falsePositives = 0;
+        for (int tick = 1; tick <= 60; tick++) {
             PacketFrame frame = new PacketFrame(
-                    player, PacketType.POSITION_LOOK, tick * 50_000_000L,
-                    tick * 0.28, 64.0, 0.0,
-                    90.0f, 0.0f,
-                    true, false, false, 0.0, tick
+                    player, PacketType.POSITION_LOOK, 300_000_000L + tick * 50_000_000L,
+                    tick * 0.28, 64.0, 0.0, 90.0f, 0.0f,
+                    true, false, false, 0.0, tick + 1L
             );
-            List<ViolationEvent> alerts = engine.process("LegitRunner", frame);
-            assertTrue(alerts.isEmpty(), "Legit sprint should not flag at tick " + tick);
+            falsePositives += engine.process("LegitLag", frame, lagEnv).size();
         }
+        assertEquals(0, falsePositives, "Legitimate sprint under 260ms RTT / 16.5 TPS must produce 0 false positives");
     }
 
     @Test
     void impossibleSpeedFlagsAndEmitsViolationAboveThreshold() {
         PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
         UUID player = UUID.randomUUID();
-        boolean alerted = false;
-
+        int alerts = 0;
         for (int tick = 1; tick <= 10; tick++) {
             PacketFrame frame = new PacketFrame(
                     player, PacketType.POSITION, tick * 50_000_000L,
-                    tick * 4.5, 64.0, 0.0,
-                    0.0f, 0.0f,
+                    tick * 4.5, 64.0, 0.0, 0.0f, 0.0f,
                     true, false, false, 0.0, tick
             );
-            if (!engine.process("SpeedHacker", frame).isEmpty()) {
-                alerted = true;
-            }
+            alerts += engine.process("SpeedHacker", frame).size();
         }
-        assertTrue(alerted, "Sustained 4.5 blocks/tick speed should emit a ViolationEvent");
+        assertTrue(alerts > 0, "Sustained 4.5 blocks/tick speed should emit ViolationEvent(s)");
+    }
+
+    @Test
+    void autoClickerAndTimingAnomalyDetectBursts() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        for (int i = 1; i <= 8; i++) {
+            engine.process("BurstClient", new PacketFrame(
+                    player, PacketType.ATTACK_ENTITY, i * 10_000_000L,
+                    0, 64, 0, 0f, 0f, true, false, false, 2.5, i
+            ));
+        }
+        assertTrue(engine.violationEngine().currentVl(player, "Combat.AutoClicker") > 0.0);
+
+        engine.process("TimerClient", new PacketFrame(player, PacketType.POSITION, 100_000_000L, 0, 64, 0, 0f, 0f, true, false, false, 0, 9L));
+        engine.process("TimerClient", new PacketFrame(player, PacketType.POSITION, 101_000_000L, 0.2, 64, 0, 0f, 0f, true, false, false, 0, 10L));
+        assertTrue(engine.violationEngine().currentVl(player, "Network.TimingAnomaly") > 0.0);
     }
 
     @Test
@@ -62,7 +88,7 @@ class PacketEngineTest {
         engine.process("BypassTester", new PacketFrame(player, PacketType.POSITION, 150_000_000L, 8.0, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, 3L));
 
         assertTrue(engine.violationEngine().currentVl(player, "Network.ProtocolSequence") > 0.0);
-        assertTrue(engine.violationEngine().currentVl(player, "Movement.Speed") > 0.0, "SpeedCheck must still flag after a NaN frame");
+        assertTrue(engine.violationEngine().currentVl(player, "Movement.Speed") > 0.0);
     }
 
     @Test
@@ -72,38 +98,69 @@ class PacketEngineTest {
         var state = engine.stateEngine().getOrCreate(player);
 
         double initialRtt = state.latency().estimatedRttMs();
-        // Unsolicited spoofed ACK must be ignored
         engine.process("PingSpoofer", new PacketFrame(player, PacketType.KEEP_ALIVE_ACK, 500_000_000L, 0, 0, 0, 0f, 0f, true, false, false, 9999.0, 4242L));
         assertEquals(initialRtt, state.latency().estimatedRttMs(), 1e-6);
 
-        // Server-issued nonce with 120ms elapsed updates RTT
         state.registerPendingPing(777L, 1_000_000_000L);
         engine.process("LegitPing", new PacketFrame(player, PacketType.KEEP_ALIVE_ACK, 1_120_000_000L, 0, 0, 0, 0f, 0f, true, false, false, 0.0, 777L));
         assertNotEquals(initialRtt, state.latency().estimatedRttMs());
     }
 
     @Test
-    void flyCombatActionAndDisconnectCleanupWorkCorrectly() {
-        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+    void flyCombatActionConfigAndDebugSnapshotWorkEndToEnd() {
+        Properties props = new Properties();
+        props.setProperty("alertThreshold", "2.0");
+        props.setProperty("disabledChecks", "PlayerAction.ScaffoldAndInventory");
+        AnticheatConfig cfg = AnticheatConfig.fromProperties(props);
+        assertFalse(cfg.isCheckEnabled("PlayerAction.ScaffoldAndInventory"));
+
+        PacketEngine engine = new PacketEngine(cfg);
         UUID player = UUID.randomUUID();
 
-        // Mid-air upward boost -> FlyCheck
         engine.process("Tester", new PacketFrame(player, PacketType.POSITION, 50_000_000L, 0.0, 64.0, 0.0, 0f, 0f, false, false, false, 0.0, 1L));
         engine.process("Tester", new PacketFrame(player, PacketType.POSITION, 100_000_000L, 0.0, 65.5, 0.0, 0f, 0f, false, false, false, 0.0, 2L));
         assertTrue(engine.violationEngine().currentVl(player, "Movement.Fly") > 0.0);
 
-        // Excessive reach -> CombatCheck
         engine.process("Tester", new PacketFrame(player, PacketType.ATTACK_ENTITY, 150_000_000L, 0.0, 65.5, 0.0, 0f, 0f, false, false, false, 4.8, 3L));
         assertTrue(engine.violationEngine().currentVl(player, "Combat.ReachAndAura") > 0.0);
 
-        // Out-of-order sequence -> ProtocolSequenceCheck
-        engine.process("Tester", new PacketFrame(player, PacketType.POSITION, 200_000_000L, 0.0, 65.5, 0.0, 0f, 0f, false, false, false, 0.0, 1L));
-        assertTrue(engine.violationEngine().currentVl(player, "Network.ProtocolSequence") > 0.0);
+        PlayerProfileSnapshot snap = engine.profileSnapshot(player, "Tester");
+        String json = DebugSnapshot.toJson(snap, engine.violationEngine().recentAlerts());
+        assertTrue(json.contains("\"playerName\": \"Tester\""));
+        assertTrue(json.contains("\"frames\": ["));
 
-        // Disconnect eviction
         engine.stateEngine().remove(player);
         engine.violationEngine().remove(player);
         assertEquals(0.0, engine.violationEngine().currentVl(player, "Movement.Fly"));
+    }
+
+    @Test
+    void concurrentMultiPlayerProcessingRemainsConsistent() throws Exception {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        List<Callable<Integer>> tasks = new ArrayList<>();
+        for (int p = 0; p < 8; p++) {
+            final int idx = p;
+            tasks.add(() -> {
+                UUID id = UUID.randomUUID();
+                int flags = 0;
+                for (int t = 1; t <= 25; t++) {
+                    flags += engine.process("P" + idx, new PacketFrame(
+                            id, PacketType.POSITION, t * 50_000_000L,
+                            t * 0.25, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, t
+                    )).size();
+                }
+                engine.stateEngine().remove(id);
+                engine.violationEngine().remove(id);
+                return flags;
+            });
+        }
+        List<Future<Integer>> results = pool.invokeAll(tasks);
+        pool.shutdown();
+        for (Future<Integer> r : results) {
+            assertEquals(0, r.get());
+        }
+        assertEquals(0, engine.stateEngine().activePlayerCount());
     }
 
     @Test

@@ -3,60 +3,357 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Perfect Anticheat — Administration Interface</title>
+  <title>Perfect Anticheat — Administration Console</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    [role="tab"][aria-selected="true"] {
+      color: #60a5fa;
+      border-bottom: 2px solid #3b82f6;
+    }
+    :focus-visible {
+      outline: 2px solid #1d4ed8;
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
 </head>
-<body class="bg-[#0B1220] text-slate-100 min-h-screen antialiased">
-  <header class="bg-[#0A2540] border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between">
-    <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded bg-[#1D4ED8] flex items-center justify-center font-bold text-xs">PA</div>
-      <div>
-        <h1 class="text-sm sm:text-base font-semibold">Perfect Anticheat — Admin Console</h1>
-        <p class="text-xs text-slate-300">Paper 1.21 · Folia-Ready · Local Static Preview (No Live Server Connected)</p>
+<body class="bg-[#061322] text-slate-100 min-h-screen antialiased">
+  <header class="bg-[#0A2540] border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-[#1D4ED8] flex items-center justify-center font-bold text-xs tracking-wider">PA</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold">Perfect Anticheat — Administration Console</h1>
+          <p id="snapshot-source-label" class="text-xs text-slate-300">Mode: Sample Fixture · Load <code>/perfectac export &lt;player&gt;</code> JSON for real server traces</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="cursor-pointer px-3 py-1.5 rounded bg-[#1D4ED8] hover:bg-blue-600 text-white font-medium">
+          Import Snapshot JSON
+          <input id="file-input" type="file" accept=".json,application/json" class="sr-only" />
+        </label>
+        <button id="reset-sample-btn" type="button" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+          Load Sample Trace
+        </button>
       </div>
     </div>
-    <span class="px-2.5 py-1 rounded text-xs font-mono bg-slate-900 border border-slate-700 text-slate-300">v0.1.0-SNAPSHOT</span>
+    <nav class="bg-[#0F172A] border-t border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-6 overflow-x-auto" role="tablist" aria-label="Admin Sections">
+        <button type="button" role="tab" id="tab-alerts" aria-selected="true" class="py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap">Alerts &amp; Profile</button>
+        <button type="button" role="tab" id="tab-replay" aria-selected="false" class="py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap">Packet Replay</button>
+        <button type="button" role="tab" id="tab-config" aria-selected="false" class="py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap">Detection Config</button>
+        <button type="button" role="tab" id="tab-status" aria-selected="false" class="py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap">System Status</button>
+      </div>
+    </nav>
   </header>
 
-  <main class="max-w-6xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <section class="lg:col-span-2 bg-[#111A2E] border border-slate-800 rounded-lg p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold">Detection Modules &amp; Sample Replay Trace</h2>
-        <span class="text-xs font-mono text-amber-300">Sample Fixture Data</span>
+  <main class="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+    <!-- TAB 1: ALERTS & PROFILE -->
+    <section role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-[#0F172A] border border-slate-800 rounded-lg p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold">Violation Alerts (<span id="alert-count">0</span>)</h2>
+          <select id="category-filter" aria-label="Filter alerts by category" class="text-xs bg-[#061322] border border-slate-700 rounded px-2.5 py-1 text-slate-200">
+            <option value="ALL">All Categories</option>
+            <option value="MOVEMENT">MOVEMENT</option>
+            <option value="COMBAT">COMBAT</option>
+            <option value="PLAYER_ACTION">PLAYER_ACTION</option>
+            <option value="NETWORK">NETWORK</option>
+          </select>
+        </div>
+        <div id="alerts-container" class="space-y-2 text-xs"></div>
       </div>
-      <div id="checks-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+
+      <aside class="bg-[#0F172A] border border-slate-800 rounded-lg p-4 space-y-3">
+        <h2 class="text-sm font-semibold">Player Risk Profile</h2>
+        <div id="profile-card" class="space-y-2 text-xs font-mono"></div>
+        <h3 class="text-xs font-semibold text-slate-300 pt-2 border-t border-slate-800">Per-Check Violation Levels</h3>
+        <div id="vl-breakdown" class="space-y-1.5 text-xs font-mono"></div>
+      </aside>
     </section>
 
-    <aside class="bg-[#111A2E] border border-slate-800 rounded-lg p-4 space-y-3">
-      <h2 class="text-sm font-semibold">Core Thresholds (`AnticheatConfig`)</h2>
-      <dl class="space-y-2 text-xs font-mono">
-        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxHorizontalSpeedPerTick</dt><dd>0.72</dd></div>
-        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxReachBlocks</dt><dd>3.15</dd></div>
-        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxLatencyCompensationMs</dt><dd>350.0 ms</dd></div>
-        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">alertThreshold</dt><dd>5.0 VL</dd></div>
-        <div class="flex justify-between"><dt class="text-slate-400">replayBufferCapacity</dt><dd>256 frames</dd></div>
-      </dl>
-    </aside>
+    <!-- TAB 2: PACKET REPLAY -->
+    <section role="tabpanel" id="panel-replay" aria-labelledby="tab-replay" hidden class="space-y-4">
+      <div class="bg-[#0F172A] border border-slate-800 rounded-lg p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold">Deterministic Packet Replay Inspector</h2>
+            <p class="text-xs text-slate-400">Step through recorded <code>PacketFrame</code> snapshots exported from <code>PacketReplayRecorder</code></p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button id="replay-prev" type="button" class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">&lt; Prev</button>
+            <button id="replay-play" type="button" class="px-3 py-1 rounded bg-[#1D4ED8] hover:bg-blue-600 text-white font-medium">Play</button>
+            <button id="replay-next" type="button" class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">Next &gt;</button>
+            <select id="replay-speed" aria-label="Replay speed" class="bg-[#061322] border border-slate-700 rounded px-2 py-1">
+              <option value="600">0.5x</option>
+              <option value="300" selected>1x</option>
+              <option value="120">2x</option>
+            </select>
+          </div>
+        </div>
+        <div class="space-y-2">
+          <input id="replay-slider" type="range" min="0" max="0" value="0" class="w-full accent-[#1D4ED8]" aria-label="Replay frame scrubber" />
+          <div id="replay-active-frame" class="p-3 rounded bg-[#061322] border border-slate-800 text-xs font-mono"></div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs font-mono border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 pr-3">Seq</th><th class="py-2 pr-3">Type</th><th class="py-2 pr-3">X</th><th class="py-2 pr-3">Y</th><th class="py-2 pr-3">Z</th><th class="py-2 pr-3">Yaw/Pitch</th><th class="py-2">Ground</th>
+              </tr>
+            </thead>
+            <tbody id="replay-table-body" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DETECTION CONFIG -->
+    <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden class="space-y-4">
+      <div class="bg-[#0F172A] border border-slate-800 rounded-lg p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">Detection Toggles &amp; <code>config.properties</code> Generator</h2>
+            <p class="text-xs text-slate-400">Adjust thresholds and download a valid <code>plugins/PerfectAnticheat/config.properties</code></p>
+          </div>
+          <button id="export-config-btn" type="button" class="px-3 py-1.5 rounded bg-[#1D4ED8] hover:bg-blue-600 text-xs font-medium text-white">
+            Download config.properties
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <label class="block space-y-1">
+            <span class="text-slate-300">maxHorizontalSpeedPerTick</span>
+            <input id="cfg-speed" type="number" step="0.01" value="0.72" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-slate-300">maxReachBlocks</span>
+            <input id="cfg-reach" type="number" step="0.05" value="3.15" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-slate-300">maxLatencyCompensationMs</span>
+            <input id="cfg-rtt" type="number" step="10" value="350" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-slate-300">alertThreshold (VL)</span>
+            <input id="cfg-vl" type="number" step="0.5" value="5.0" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-slate-300">maxClicksPerSecond</span>
+            <input id="cfg-cps" type="number" step="1" value="20" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+          <label class="block space-y-1">
+            <span class="text-slate-300">minCorrelatedConfidence</span>
+            <input id="cfg-conf" type="number" step="0.05" value="0.65" class="w-full bg-[#061322] border border-slate-700 rounded px-2.5 py-1.5 font-mono" />
+          </label>
+        </div>
+        <div id="config-checks-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-slate-800"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SYSTEM STATUS -->
+    <section role="tabpanel" id="panel-status" aria-labelledby="tab-status" hidden class="bg-[#0F172A] border border-slate-800 rounded-lg p-4 space-y-3 text-xs">
+      <h2 class="text-sm font-semibold">System Status &amp; Security Posture</h2>
+      <p class="text-slate-300">This console runs locally in your browser without opening an unauthenticated HTTP/WebSocket port on your Minecraft server. Export player diagnostics via <code>/perfectac export &lt;player&gt;</code> and import the JSON file here.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
+        <div class="p-3 rounded bg-[#061322] border border-slate-800"><div class="text-slate-400">Active Checks</div><div id="status-checks" class="text-lg font-bold mt-1">8</div></div>
+        <div class="p-3 rounded bg-[#061322] border border-slate-800"><div class="text-slate-400">Loaded Frames</div><div id="status-frames" class="text-lg font-bold mt-1">0</div></div>
+        <div class="p-3 rounded bg-[#061322] border border-slate-800"><div class="text-slate-400">Network Surface</div><div class="text-lg font-bold mt-1 text-emerald-400">Offline / Safe</div></div>
+      </div>
+    </section>
   </main>
 
   <script>
-    const modules = [
-      { id: 'Network.ProtocolSequence', cat: 'NETWORK', state: 'Enabled' },
-      { id: 'Movement.Fly', cat: 'MOVEMENT', state: 'Enabled' },
-      { id: 'Movement.Speed', cat: 'MOVEMENT', state: 'Enabled' },
-      { id: 'Movement.NoFallJesus', cat: 'MOVEMENT', state: 'Enabled' },
-      { id: 'Combat.ReachAndAura', cat: 'COMBAT', state: 'Enabled' },
-      { id: 'PlayerAction.ScaffoldAndInventory', cat: 'PLAYER_ACTION', state: 'Enabled' }
+    const SAMPLE_SNAPSHOT = {
+      playerId: "00000000-0000-0000-0000-000000000001",
+      playerName: "SampleTracePlayer",
+      estimatedRttMs: 68.4,
+      jitterMs: 7.2,
+      airTicks: 14,
+      recentCps: 9,
+      violationLevels: { "Movement.Speed": 5.4, "Network.TimingAnomaly": 1.5 },
+      alerts: [
+        { check: "Movement.Speed", category: "MOVEMENT", vl: 5.40, confidence: 0.91, evidence: "xz=1.420 limit=0.775", timestamp: "2026-12-30T13:45:00Z" },
+        { check: "Network.TimingAnomaly", category: "NETWORK", vl: 1.50, confidence: 0.76, evidence: "rapid_movement_dt_ms=2.10", timestamp: "2026-12-30T13:45:00Z" }
+      ],
+      frames: [
+        { seq: 1, type: "POSITION_LOOK", x: 0.000, y: 64.000, z: 0.000, yaw: 90.0, pitch: 0.0, onGround: true },
+        { seq: 2, type: "POSITION_LOOK", x: 0.280, y: 64.000, z: 0.000, yaw: 90.0, pitch: 0.0, onGround: true },
+        { seq: 3, type: "POSITION", x: 1.700, y: 64.000, z: 0.000, yaw: 90.0, pitch: 0.0, onGround: true },
+        { seq: 4, type: "POSITION", x: 3.120, y: 64.420, z: 0.000, yaw: 90.0, pitch: -2.0, onGround: false }
+      ]
+    };
+
+    const ALL_CHECKS = [
+      "Network.ProtocolSequence", "Network.TimingAnomaly",
+      "Movement.Fly", "Movement.Speed", "Movement.NoFallJesus",
+      "Combat.ReachAndAura", "Combat.AutoClicker", "PlayerAction.ScaffoldAndInventory"
     ];
-    document.getElementById('checks-list').innerHTML = modules.map(m => `
-      <div class="p-3 rounded bg-[#0B1220] border border-slate-800 flex items-center justify-between">
-        <div>
-          <div class="font-mono font-medium text-white">${m.id}</div>
-          <div class="text-[11px] text-slate-400">${m.cat}</div>
+    let disabledChecks = new Set();
+    let currentSnapshot = structuredClone(SAMPLE_SNAPSHOT);
+    let replayTimer = null;
+    let replayIndex = 0;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function setupTabs() {
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          tabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+          panels.forEach(p => p.hidden = p.getAttribute('aria-labelledby') !== tab.id);
+        });
+      });
+    }
+
+    function renderSnapshot(snap, sourceLabel) {
+      currentSnapshot = snap;
+      document.getElementById('snapshot-source-label').textContent = sourceLabel;
+      const cat = document.getElementById('category-filter').value;
+      const alerts = (snap.alerts || []).filter(a => cat === 'ALL' || a.category === cat);
+      document.getElementById('alert-count').textContent = String(alerts.length);
+      document.getElementById('alerts-container').innerHTML = alerts.length ? alerts.map(a => `
+        <div class="p-3 rounded bg-[#061322] border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono font-semibold text-blue-300">${esc(a.check)}</span>
+            <span class="ml-2 px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${esc(a.category)}</span>
+            <div class="text-slate-400 mt-1 font-mono">${esc(a.evidence)}</div>
+          </div>
+          <div class="text-right font-mono">
+            <div class="text-amber-300 font-semibold">VL ${Number(a.vl).toFixed(2)}</div>
+            <div class="text-slate-400">conf ${(Number(a.confidence) * 100).toFixed(0)}%</div>
+          </div>
         </div>
-        <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">${m.state}</span>
-      </div>
-    `).join('');
+      `).join('') : '<div class="text-slate-400">No alerts match filter.</div>';
+
+      document.getElementById('profile-card').innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-400">Player</span><span>${esc(snap.playerName)}</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">RTT / Jitter</span><span>${Number(snap.estimatedRttMs).toFixed(1)} ms / ${Number(snap.jitterMs).toFixed(1)} ms</span></div>
+        <div class="flex justify-between"><span class="text-slate-400">AirTicks / CPS</span><span>${snap.airTicks} / ${snap.recentCps}</span></div>
+      `;
+
+      const vls = Object.entries(snap.violationLevels || {});
+      document.getElementById('vl-breakdown').innerHTML = vls.length ? vls.map(([k, v]) => `
+        <div class="flex justify-between"><span class="text-slate-300">${esc(k)}</span><span class="text-amber-300">${Number(v).toFixed(2)}</span></div>
+      `).join('') : '<div class="text-slate-500">All checks at 0.00 VL</div>';
+
+      const frames = snap.frames || [];
+      document.getElementById('status-frames').textContent = String(frames.length);
+      const slider = document.getElementById('replay-slider');
+      slider.max = String(Math.max(0, frames.length - 1));
+      replayIndex = 0;
+      slider.value = "0";
+      renderReplayFrame();
+    }
+
+    function renderReplayFrame() {
+      const frames = currentSnapshot.frames || [];
+      const activeEl = document.getElementById('replay-active-frame');
+      if (!frames.length) {
+        activeEl.textContent = 'No frames in snapshot.';
+        document.getElementById('replay-table-body').innerHTML = '';
+        return;
+      }
+      replayIndex = Math.max(0, Math.min(replayIndex, frames.length - 1));
+      document.getElementById('replay-slider').value = String(replayIndex);
+      const f = frames[replayIndex];
+      activeEl.textContent = `Frame #${replayIndex + 1}/${frames.length} | seq=${f.seq} | ${f.type} | pos=(${f.x}, ${f.y}, ${f.z}) | rot=(${f.yaw}, ${f.pitch}) | ground=${f.onGround}`;
+      document.getElementById('replay-table-body').innerHTML = frames.map((fr, idx) => `
+        <tr class="${idx === replayIndex ? 'bg-blue-950/60 text-white' : 'text-slate-300'}">
+          <td class="py-1.5 pr-3">${fr.seq}</td>
+          <td class="py-1.5 pr-3">${esc(fr.type)}</td>
+          <td class="py-1.5 pr-3">${fr.x}</td>
+          <td class="py-1.5 pr-3">${fr.y}</td>
+          <td class="py-1.5 pr-3">${fr.z}</td>
+          <td class="py-1.5 pr-3">${fr.yaw} / ${fr.pitch}</td>
+          <td class="py-1.5">${fr.onGround}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderConfigChecks() {
+      document.getElementById('status-checks').textContent = String(ALL_CHECKS.length - disabledChecks.size);
+      document.getElementById('config-checks-grid').innerHTML = ALL_CHECKS.map(name => {
+        const enabled = !disabledChecks.has(name);
+        return `
+          <label class="p-2.5 rounded bg-[#061322] border border-slate-800 flex items-center justify-between gap-2 cursor-pointer">
+            <span class="font-mono text-slate-200 truncate">${esc(name)}</span>
+            <input type="checkbox" role="switch" data-check="${esc(name)}" ${enabled ? 'checked' : ''} class="chk-toggle accent-[#1D4ED8]" />
+          </label>
+        `;
+      }).join('');
+      document.querySelectorAll('.chk-toggle').forEach(el => {
+        el.addEventListener('change', () => {
+          const n = el.getAttribute('data-check');
+          if (el.checked) disabledChecks.delete(n);
+          else disabledChecks.add(n);
+          document.getElementById('status-checks').textContent = String(ALL_CHECKS.length - disabledChecks.size);
+        });
+      });
+    }
+
+    document.getElementById('category-filter').addEventListener('change', () => renderSnapshot(currentSnapshot, document.getElementById('snapshot-source-label').textContent));
+    document.getElementById('replay-slider').addEventListener('input', (e) => { replayIndex = Number(e.target.value); renderReplayFrame(); });
+    document.getElementById('replay-prev').addEventListener('click', () => { replayIndex = Math.max(0, replayIndex - 1); renderReplayFrame(); });
+    document.getElementById('replay-next').addEventListener('click', () => { replayIndex = Math.min((currentSnapshot.frames || []).length - 1, replayIndex + 1); renderReplayFrame(); });
+    document.getElementById('replay-play').addEventListener('click', (e) => {
+      if (replayTimer) {
+        clearInterval(replayTimer);
+        replayTimer = null;
+        e.target.textContent = 'Play';
+        return;
+      }
+      e.target.textContent = 'Pause';
+      const ms = Number(document.getElementById('replay-speed').value);
+      replayTimer = setInterval(() => {
+        const len = (currentSnapshot.frames || []).length;
+        if (!len) return;
+        replayIndex = (replayIndex + 1) % len;
+        renderReplayFrame();
+      }, ms);
+    });
+
+    document.getElementById('file-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        renderSnapshot(parsed, `Loaded Snapshot: ${file.name}`);
+      } catch (err) {
+        alert('Invalid snapshot JSON: ' + err.message);
+      }
+    });
+
+    document.getElementById('reset-sample-btn').addEventListener('click', () => {
+      renderSnapshot(structuredClone(SAMPLE_SNAPSHOT), 'Mode: Sample Fixture · Load /perfectac export <player> JSON for live traces');
+    });
+
+    document.getElementById('export-config-btn').addEventListener('click', () => {
+      const lines = [
+        `maxHorizontalSpeedPerTick=${document.getElementById('cfg-speed').value}`,
+        `maxReachBlocks=${document.getElementById('cfg-reach').value}`,
+        `maxLatencyCompensationMs=${document.getElementById('cfg-rtt').value}`,
+        `alertThreshold=${document.getElementById('cfg-vl').value}`,
+        `maxClicksPerSecond=${document.getElementById('cfg-cps').value}`,
+        `minCorrelatedConfidence=${document.getElementById('cfg-conf').value}`,
+        `disabledChecks=${Array.from(disabledChecks).join(',')}`
+      ].join('\n') + '\n';
+      const blob = new Blob([lines], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'config.properties';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    setupTabs();
+    renderConfigChecks();
+    renderSnapshot(SAMPLE_SNAPSHOT, 'Mode: Sample Fixture · Load /perfectac export <player> JSON for live traces');
   </script>
 </body>
 </html>

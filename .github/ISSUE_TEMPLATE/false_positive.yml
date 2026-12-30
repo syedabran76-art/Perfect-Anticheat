@@ -1,0 +1,17 @@
+name: False Positive Report
+description: Report a legitimate gameplay false positive with replay snapshot
+labels: ["false-positive"]
+body:
+  - type: input
+    id: check
+    attributes:
+      label: Check Name
+      placeholder: "e.g., Movement.Speed"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Gameplay Context (RTT, TPS, Ice/Slime/Knockback) & /perfectac export JSON
+    validations:
+      required: true

@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
+import com.narostudios.perfectanticheat.api.EnvironmentContext;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 import com.narostudios.perfectanticheat.api.PacketType;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
@@ -25,11 +26,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 
 /**
- * Paper & Folia entrypoint integrating PacketEvents wrappers with Perfect Anticheat's core engine.
+ * Paper & Folia entrypoint integrating PacketEvents wrappers, commands, and lifecycle cleanup.
  */
 public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener {
     private PacketEngine packetEngine;
@@ -37,8 +43,14 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
 
     @Override
     public void onEnable() {
-        this.packetEngine = new PacketEngine(AnticheatConfig.defaults());
+        AnticheatConfig config = loadConfig();
+        this.packetEngine = new PacketEngine(config);
         getServer().getPluginManager().registerEvents(this, this);
+
+        var cmd = getCommand("perfectac");
+        if (cmd != null) {
+            cmd.setExecutor(new PerfectAcCommand(this, packetEngine));
+        }
 
         this.packetListener = PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
             @Override
@@ -70,7 +82,9 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                     return;
                 }
 
-                List<ViolationEvent> alerts = packetEngine.process(name, frame);
+                double tps = Math.min(20.0, getServer().getTPS()[0]);
+                EnvironmentContext env = new EnvironmentContext(false, false, false, false, false, false, tps);
+                List<ViolationEvent> alerts = packetEngine.process(name, frame, env);
                 if (!alerts.isEmpty()) {
                     getServer().getAsyncScheduler().runNow(PerfectAnticheatPlugin.this, task -> {
                         for (ViolationEvent alert : alerts) {
@@ -82,7 +96,7 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                 }
             }
         });
-        getLogger().info("Perfect Anticheat enabled (Java 21 / Folia-ready).");
+        getLogger().info("Perfect Anticheat enabled (Java 21 / Paper 1.21).");
     }
 
     @Override
@@ -100,18 +114,38 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
         packetEngine.violationEngine().remove(playerId);
     }
 
+    private AnticheatConfig loadConfig() {
+        Path cfgPath = getDataFolder().toPath().resolve("config.properties");
+        if (Files.isRegularFile(cfgPath)) {
+            Properties props = new Properties();
+            try (InputStream in = Files.newInputStream(cfgPath)) {
+                props.load(in);
+                return AnticheatConfig.fromProperties(props);
+            } catch (IOException | IllegalArgumentException ex) {
+                getLogger().warning("Invalid config.properties, falling back to defaults: " + ex.getMessage());
+            }
+        }
+        return AnticheatConfig.defaults();
+    }
+
     private PacketFrame decodeFrame(PacketReceiveEvent event, UUID playerId, PlayerStateEngine.PlayerState state) {
         long now = System.nanoTime();
         var type = event.getPacketType();
+        PacketFrame prev = state.lastMovementFrame();
+        double px = prev != null ? prev.x() : 0.0;
+        double py = prev != null ? prev.y() : 0.0;
+        double pz = prev != null ? prev.z() : 0.0;
+        float pyaw = prev != null ? prev.yaw() : 0.0f;
+        float ppitch = prev != null ? prev.pitch() : 0.0f;
+        boolean pground = prev != null && prev.onGround();
 
         if (WrapperPlayClientPlayerFlying.isFlying(type)) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
-            PacketFrame prev = state.lastMovementFrame();
-            double x = flying.hasPositionChanged() ? flying.getLocation().getX() : (prev != null ? prev.x() : 0.0);
-            double y = flying.hasPositionChanged() ? flying.getLocation().getY() : (prev != null ? prev.y() : 0.0);
-            double z = flying.hasPositionChanged() ? flying.getLocation().getZ() : (prev != null ? prev.z() : 0.0);
-            float yaw = flying.hasRotationChanged() ? flying.getLocation().getYaw() : (prev != null ? prev.yaw() : 0.0f);
-            float pitch = flying.hasRotationChanged() ? flying.getLocation().getPitch() : (prev != null ? prev.pitch() : 0.0f);
+            double x = flying.hasPositionChanged() ? flying.getLocation().getX() : px;
+            double y = flying.hasPositionChanged() ? flying.getLocation().getY() : py;
+            double z = flying.hasPositionChanged() ? flying.getLocation().getZ() : pz;
+            float yaw = flying.hasRotationChanged() ? flying.getLocation().getYaw() : pyaw;
+            float pitch = flying.hasRotationChanged() ? flying.getLocation().getPitch() : ppitch;
             PacketType mapped = (flying.hasPositionChanged() && flying.hasRotationChanged()) ? PacketType.POSITION_LOOK
                     : (flying.hasPositionChanged() ? PacketType.POSITION
                     : (flying.hasRotationChanged() ? PacketType.LOOK : PacketType.FLYING));
@@ -122,11 +156,16 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
             if (interact.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 return null;
             }
-            PacketFrame prev = state.lastMovementFrame();
-            return new PacketFrame(playerId, PacketType.ATTACK_ENTITY, now,
-                    prev != null ? prev.x() : 0.0, prev != null ? prev.y() : 0.0, prev != null ? prev.z() : 0.0,
-                    prev != null ? prev.yaw() : 0.0f, prev != null ? prev.pitch() : 0.0f,
-                    prev != null && prev.onGround(), false, false, 0.0, state.nextSequenceId());
+            return new PacketFrame(playerId, PacketType.ATTACK_ENTITY, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+        }
+        if (type == Client.PLAYER_BLOCK_PLACEMENT || type == Client.USE_ITEM) {
+            return new PacketFrame(playerId, PacketType.BLOCK_PLACE, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+        }
+        if (type == Client.PLAYER_DIGGING) {
+            return new PacketFrame(playerId, PacketType.BLOCK_DIG, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+        }
+        if (type == Client.CLICK_WINDOW) {
+            return new PacketFrame(playerId, PacketType.INVENTORY_ACTION, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();

@@ -2,48 +2,66 @@ package com.narostudios.perfectanticheat.core;
 
 import com.narostudios.perfectanticheat.api.Check;
 import com.narostudios.perfectanticheat.api.CheckResult;
+import com.narostudios.perfectanticheat.api.EnvironmentContext;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 import com.narostudios.perfectanticheat.api.PacketType;
+import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
+import com.narostudios.perfectanticheat.core.checks.combat.AutoClickerCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.CombatCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.FlyCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.NoFallAndJesusCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.SpeedCheck;
 import com.narostudios.perfectanticheat.core.checks.network.ProtocolSequenceCheck;
+import com.narostudios.perfectanticheat.core.checks.network.TimingAnomalyCheck;
 import com.narostudios.perfectanticheat.core.checks.player.PlayerActionCheck;
 import com.narostudios.perfectanticheat.core.config.AnticheatConfig;
 import com.narostudios.perfectanticheat.core.state.PlayerStateEngine;
+import com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator;
 import com.narostudios.perfectanticheat.core.violation.ViolationEngine;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
- * Central packet processing pipeline coordinating state, latency compensation, checks, and violations.
+ * Central packet processing pipeline coordinating state, latency compensation, evidence correlation, checks, and violations.
  */
 public final class PacketEngine {
-    private final AnticheatConfig config;
+    private volatile AnticheatConfig config;
     private final PlayerStateEngine stateEngine;
     private final ViolationEngine violationEngine;
+    private final EvidenceCorrelator correlator = new EvidenceCorrelator();
     private final ProtocolSequenceCheck protocolCheck = new ProtocolSequenceCheck();
-    private final List<Check> checks;
+    private volatile List<Check> checks;
 
     public PacketEngine(AnticheatConfig config) {
         this.config = Objects.requireNonNull(config, "config");
         this.stateEngine = new PlayerStateEngine(config.replayBufferCapacity());
         this.violationEngine = new ViolationEngine(config);
-        this.checks = List.of(
+        this.checks = buildChecks(config);
+    }
+
+    private List<Check> buildChecks(AnticheatConfig cfg) {
+        return List.of(
                 protocolCheck,
+                new TimingAnomalyCheck(),
                 new FlyCheck(),
-                new SpeedCheck(config),
+                new SpeedCheck(cfg),
                 new NoFallAndJesusCheck(),
-                new CombatCheck(config),
+                new CombatCheck(cfg),
+                new AutoClickerCheck(cfg),
                 new PlayerActionCheck()
         );
     }
 
     public List<ViolationEvent> process(String playerName, PacketFrame frame) {
+        return process(playerName, frame, EnvironmentContext.NORMAL);
+    }
+
+    public List<ViolationEvent> process(String playerName, PacketFrame frame, EnvironmentContext env) {
+        AnticheatConfig activeConfig = this.config;
         PlayerStateEngine.PlayerState state = stateEngine.getOrCreate(frame.playerId());
         synchronized (state) {
             if (!frame.hasFiniteCoordinates()) {
@@ -66,13 +84,22 @@ public final class PacketEngine {
 
             PacketFrame previousMovement = state.lastMovementFrame();
             double rtt = state.latency().estimatedRttMs();
+            double jitter = state.latency().jitterMs();
             List<ViolationEvent> alerts = new ArrayList<>();
 
             for (Check check : checks) {
-                PacketFrame prev = check == protocolCheck ? state.lastAnyFrame() : previousMovement;
-                CheckResult res = check.evaluate(frame, prev, rtt);
-                if (res.flagged()) {
-                    violationEngine.record(frame.playerId(), playerName, check, res, frame.timestampNanos())
+                if (!activeConfig.isCheckEnabled(check.name())) {
+                    continue;
+                }
+                PacketFrame prev = (check == protocolCheck || check instanceof TimingAnomalyCheck || check instanceof AutoClickerCheck)
+                        ? state.lastAnyFrame()
+                        : previousMovement;
+                CheckResult raw = check.evaluate(frame, prev, rtt);
+                CheckResult correlated = check == protocolCheck
+                        ? raw
+                        : correlator.correlate(raw, rtt, jitter, env, activeConfig.minCorrelatedConfidence());
+                if (correlated.flagged()) {
+                    violationEngine.record(frame.playerId(), playerName, check, correlated, frame.timestampNanos())
                             .ifPresent(alerts::add);
                 }
             }
@@ -84,6 +111,31 @@ public final class PacketEngine {
             }
             return List.copyOf(alerts);
         }
+    }
+
+    public PlayerProfileSnapshot profileSnapshot(UUID playerId, String playerName) {
+        PlayerStateEngine.PlayerState state = stateEngine.getOrCreate(playerId);
+        synchronized (state) {
+            return new PlayerProfileSnapshot(
+                    playerId,
+                    playerName,
+                    state.latency().estimatedRttMs(),
+                    state.latency().jitterMs(),
+                    state.airTicks(),
+                    state.recentClicks(),
+                    violationEngine.snapshotFor(playerId),
+                    state.replay().snapshot()
+            );
+        }
+    }
+
+    public synchronized void updateConfig(AnticheatConfig newConfig) {
+        this.config = Objects.requireNonNull(newConfig, "newConfig");
+        this.checks = buildChecks(newConfig);
+    }
+
+    public List<Check> registeredChecks() {
+        return checks;
     }
 
     private static boolean isMovementPacket(PacketType type) {
