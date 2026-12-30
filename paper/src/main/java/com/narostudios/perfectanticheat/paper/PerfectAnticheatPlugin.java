@@ -42,14 +42,21 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
     private PacketEngine packetEngine;
     private PaperEnvironmentSampler environmentSampler;
     private PacketListenerCommon packetListener;
+    private boolean viaVersionEnabled;
+    private boolean viaBackwardsEnabled;
+    private boolean viaRewindEnabled;
 
     @Override
     public void onEnable() {
         AnticheatConfig config = loadConfig();
         this.packetEngine = new PacketEngine(config);
         this.environmentSampler = new PaperEnvironmentSampler(this);
-        getServer().getPluginManager().registerEvents(this, this);
-        getServer().getPluginManager().registerEvents(environmentSampler, this);
+        var pm = getServer().getPluginManager();
+        this.viaVersionEnabled = pm.isPluginEnabled("ViaVersion");
+        this.viaBackwardsEnabled = pm.isPluginEnabled("ViaBackwards");
+        this.viaRewindEnabled = pm.isPluginEnabled("ViaRewind");
+        pm.registerEvents(this, this);
+        pm.registerEvents(environmentSampler, this);
         environmentSampler.startAllOnline();
 
         getLifecycleManager().registerEventHandler(
@@ -85,6 +92,10 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                 }
                 UUID playerId = event.getUser().getUUID();
                 String name = event.getUser().getName() != null ? event.getUser().getName() : playerId.toString();
+                var clientVersion = event.getUser().getClientVersion();
+                if (clientVersion != null && clientVersion.getProtocolVersion() > 0) {
+                    environmentSampler.recordClientProtocolVersion(playerId, clientVersion.getProtocolVersion());
+                }
                 PlayerStateEngine.PlayerState state = packetEngine.stateEngine().getOrCreate(playerId);
                 PacketFrame frame = decodeFrame(event, playerId, state);
                 if (frame == null) {
@@ -116,7 +127,7 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                 packetEngine.removePlayer(playerId);
             }
         });
-        getLogger().info("Perfect Anticheat enabled (Java 21 / Paper 1.21).");
+        getLogger().info("Perfect Anticheat enabled (Java 21 / Paper 26.4 | " + viaStatusSummary() + ").");
     }
 
     @Override
@@ -212,5 +223,15 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
 
     public PacketEngine packetEngine() {
         return packetEngine;
+    }
+
+    public PaperEnvironmentSampler environmentSampler() {
+        return environmentSampler;
+    }
+
+    public String viaStatusSummary() {
+        return "ViaVersion=" + viaVersionEnabled
+                + ", ViaBackwards=" + viaBackwardsEnabled
+                + ", ViaRewind=" + viaRewindEnabled;
     }
 }

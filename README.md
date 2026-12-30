@@ -1,11 +1,11 @@
 # Perfect Anticheat
 
-A modular **Minecraft: Java Edition** anticheat built by **NARO STUDIOS** on **Java 21**, **Gradle Kotlin DSL**, **Paper API**, and **PacketEvents**, featuring evidence correlation, server-authoritative KeepAlive/Ping latency compensation, deterministic packet replay, and OpenJDK JMH benchmarking.
+A modular **Minecraft: Java Edition** anticheat built by **NARO STUDIOS** on **Java 21/25**, **Gradle Kotlin DSL**, **Paper `26.4` API**, and **PacketEvents `2.15.1`**, featuring protocol-aware `ViaVersion`/`ViaBackwards`/`ViaRewind` detection, evidence correlation, server-authoritative KeepAlive/Ping latency compensation, deterministic packet replay, and OpenJDK JMH benchmarking.
 
 ## Modules
 - `:api` — Transport-agnostic contracts (`Check`, `CheckCategory`, `CheckResult`, `EnvironmentContext`, `PacketFrame`, `PlayerProfileSnapshot`, `ViolationEvent`)
 - `:core` — `PacketEngine`, `PlayerStateEngine`, `MovementPredictor`, `CombatAnalyzer`, `LatencyCompensator`, `EvidenceCorrelator`, `ViolationEngine`, `PacketReplayRecorder`, `DebugSnapshot`, `AnticheatConfig`
-- `:paper` — Paper `1.21.4` plugin (`PerfectAnticheatPlugin`, `PerfectAcCommand`) integrating `PacketEvents` `2.7.0`
+- `:paper` — Paper `26.4` (`26.4.1.build.94-beta`, `api-version: "26.4"`, Java `25`) plugin (`PerfectAnticheatPlugin`, `PerfectAcCommand`) integrating `PacketEvents` `2.15.1` and optional `ViaVersion` (`5.13.2`), `ViaBackwards` (`5.13.2`), and `ViaRewind` (`EnvironmentContext.clientProtocolVersion`)
 - `:benchmarks` — OpenJDK JMH hot-path benchmarks (`PacketEngineBenchmark`)
 - `admin-ui/` — Local offline-safe Administration Console (`index.html`)
 

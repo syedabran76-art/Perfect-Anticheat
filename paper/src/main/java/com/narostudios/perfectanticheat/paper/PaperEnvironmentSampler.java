@@ -70,6 +70,7 @@ public final class PaperEnvironmentSampler implements Listener {
         private volatile boolean inLiquid;
         private volatile boolean gliding;
         private volatile double eyeHeight = 1.62;
+        private volatile int clientProtocolVersion = EnvironmentContext.LATEST_PROTOCOL_VERSION;
         private volatile long lastKnockbackNanos;
     }
 
@@ -126,6 +127,16 @@ public final class PaperEnvironmentSampler implements Listener {
         cache.lastKnockbackNanos = System.nanoTime();
     }
 
+    public void recordClientProtocolVersion(UUID playerId, int protocolVersion) {
+        if (protocolVersion <= 0) {
+            return;
+        }
+        PlayerStateCache cache = playerCaches.computeIfAbsent(playerId, id -> new PlayerStateCache());
+        if (cache.clientProtocolVersion != protocolVersion) {
+            cache.clientProtocolVersion = protocolVersion;
+        }
+    }
+
     /**
      * Runs strictly on the player's owning region/entity thread via EntityScheduler.
      */
@@ -178,7 +189,8 @@ public final class PaperEnvironmentSampler implements Listener {
                 hasSpeed,
                 hasJumpBoost,
                 knockbackGrace,
-                serverTps
+                serverTps,
+                cache.clientProtocolVersion
         );
 
         entityBoundsCache.put(player.getEntityId(), EntityBounds.from(player.getBoundingBox(), nowNanos));
@@ -194,7 +206,8 @@ public final class PaperEnvironmentSampler implements Listener {
         }
         EnvironmentContext ctx = cache.context;
         boolean activeKb = isKnockbackActive(cache.lastKnockbackNanos, System.nanoTime());
-        if (ctx.knockbackGrace() == activeKb) {
+        int protocolVersion = cache.clientProtocolVersion;
+        if (ctx.knockbackGrace() == activeKb && ctx.clientProtocolVersion() == protocolVersion) {
             return ctx;
         }
         return new EnvironmentContext(
@@ -204,7 +217,8 @@ public final class PaperEnvironmentSampler implements Listener {
                 ctx.hasSpeedEffect(),
                 ctx.hasJumpBoost(),
                 activeKb,
-                ctx.serverTps()
+                ctx.serverTps(),
+                protocolVersion
         );
     }
 
@@ -221,6 +235,11 @@ public final class PaperEnvironmentSampler implements Listener {
     public double eyeHeight(UUID playerId) {
         PlayerStateCache cache = playerCaches.get(playerId);
         return cache != null ? cache.eyeHeight : 1.62;
+    }
+
+    public int clientProtocolVersion(UUID playerId) {
+        PlayerStateCache cache = playerCaches.get(playerId);
+        return cache != null ? cache.clientProtocolVersion : EnvironmentContext.LATEST_PROTOCOL_VERSION;
     }
 
     public EntityBounds cachedEntityBounds(int entityId) {

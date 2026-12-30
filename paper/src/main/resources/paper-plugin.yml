@@ -1,7 +1,7 @@
 name: PerfectAnticheat
 version: 0.1.0-SNAPSHOT
 main: com.narostudios.perfectanticheat.paper.PerfectAnticheatPlugin
-api-version: "1.21"
+api-version: "26.4"
 folia-supported: true
 authors:
   - NARO STUDIOS
@@ -11,6 +11,15 @@ dependencies:
     packetevents:
       load: BEFORE
       required: true
+    ViaVersion:
+      load: BEFORE
+      required: false
+    ViaBackwards:
+      load: BEFORE
+      required: false
+    ViaRewind:
+      load: BEFORE
+      required: false
 permissions:
   perfectanticheat.admin:
     description: Allows access to Perfect Anticheat admin commands and alerts.

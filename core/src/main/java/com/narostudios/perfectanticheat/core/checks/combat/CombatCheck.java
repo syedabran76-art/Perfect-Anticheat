@@ -59,9 +59,12 @@ public final class CombatCheck implements Check {
             return CheckResult.flag(1.0, 2.0, String.format("invalid_pitch=%.2f", current.pitch()));
         }
 
+        EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+
         if (current.type() == PacketType.ATTACK_ENTITY) {
             double rttGrace = Math.min(estimatedRttMs, config.maxLatencyCompensationMs()) * 0.0012;
-            double maxReach = config.maxReachBlocks() + rttGrace;
+            double legacyHitboxGrace = safeEnv.isLegacy18Client() ? 0.10 : 0.0;
+            double maxReach = config.maxReachBlocks() + rttGrace + legacyHitboxGrace;
             if (current.targetDistance() > maxReach) {
                 return CheckResult.flag(0.90, 1.5, String.format("reach=%.3f max=%.3f", current.targetDistance(), maxReach));
             }

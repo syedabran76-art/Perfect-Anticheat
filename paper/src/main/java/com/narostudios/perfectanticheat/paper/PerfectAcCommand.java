@@ -44,7 +44,8 @@ public final class PerfectAcCommand implements BasicCommand {
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
             sender.sendMessage("[PerfectAC] Active players: " + engine.stateEngine().activePlayerCount()
                     + " | Checks: " + engine.registeredChecks().size()
-                    + " | Recent alerts: " + engine.violationEngine().recentAlerts().size());
+                    + " | Recent alerts: " + engine.violationEngine().recentAlerts().size()
+                    + " | " + plugin.viaStatusSummary());
             return;
         }
         if (args[0].equalsIgnoreCase("alerts")) {
@@ -68,8 +69,11 @@ public final class PerfectAcCommand implements BasicCommand {
                 return;
             }
             PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
-            sender.sendMessage(String.format("[PerfectAC] %s | RTT=%.1fms (jitter=%.1fms) | AirTicks=%d | CPS=%d",
-                    snap.playerName(), snap.estimatedRttMs(), snap.jitterMs(), snap.airTicks(), snap.recentClicksPerSecond()));
+            int protocol = plugin.environmentSampler() != null
+                    ? plugin.environmentSampler().clientProtocolVersion(target.getUniqueId())
+                    : -1;
+            sender.sendMessage(String.format("[PerfectAC] %s | Protocol=%d | RTT=%.1fms (jitter=%.1fms) | AirTicks=%d | CPS=%d",
+                    snap.playerName(), protocol, snap.estimatedRttMs(), snap.jitterMs(), snap.airTicks(), snap.recentClicksPerSecond()));
             for (Map.Entry<String, Double> e : snap.checkViolationLevels().entrySet()) {
                 sender.sendMessage("  - " + e.getKey() + ": VL=" + String.format("%.2f", e.getValue()));
             }

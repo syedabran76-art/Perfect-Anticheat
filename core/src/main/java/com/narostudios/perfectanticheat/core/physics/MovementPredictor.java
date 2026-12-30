@@ -33,7 +33,8 @@ public final class MovementPredictor {
             envFactor *= 1.85;
         }
         double latencyGrace = Math.min(rttMs, maxRttMs) * 0.0008;
-        return (baseLimit * envFactor * env.tpsToleranceFactor()) + latencyGrace;
+        double versionGrace = (env.isPre121Client() || env.isLegacy18Client()) ? 0.04 : 0.0;
+        return (baseLimit * envFactor * env.tpsToleranceFactor()) + latencyGrace + versionGrace;
     }
 
     public double horizontalDistance(PacketFrame current, PacketFrame previous) {

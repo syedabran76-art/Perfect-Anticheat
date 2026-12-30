@@ -9,7 +9,7 @@
 ---
 
 ## 1. Executive Summary
-NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Java 21 + Gradle Kotlin DSL codebase (`:api`, `:core`, `:paper`, `:benchmarks`, `admin-ui/`) builds cleanly with `-Xlint:all,-serial`, passes all **14 / 14** automated JUnit 5 + `jqwik` tests, achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `1.21.4` build `232` + `PacketEvents 2.7.0`** plugin loading, command execution, and clean shutdown verification, and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client connection, `ViaVersion`, and live Folia server execution remain **NOT TESTED**.
+NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `26.4.1.build.94-beta`, `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **16 / 16** automated JUnit 5 + `jqwik` tests, achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4` build `71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`** plugin loading (`ViaVersion=true, ViaBackwards=true`), command execution, and clean shutdown verification, and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server execution remain **NOT TESTED**.
 
 ---
 
@@ -37,8 +37,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | `:api` | **PASS** | Compiles cleanly with `-Xlint:all,-serial`; zero runtime deps |
-| `:core` | **PASS** | Compiles cleanly; **14 / 14** JUnit 5 + `jqwik` tests pass |
-| `:paper` | **PASS (Live Server Plugin/Command/Shutdown)** / **NOT TESTED (Real Client / Folia)** | Compiles against `paper-api:1.21.4-R0.1-SNAPSHOT` & `packetevents-spigot:2.7.0`; verified on live Paper `1.21.4` build `232` + `PacketEvents 2.7.0`; builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
+| `:core` | **PASS** | Compiles cleanly (Java `21`); **16 / 16** JUnit 5 + `jqwik` tests pass |
+| `:paper` | **PASS (Live Server Plugin/Command/Shutdown)** / **NOT TESTED (Real Client / Folia)** | Compiles (Java `25`) against Paper `26.4` (`26.4.1.build.94-beta`, `api-version: "26.4"`) & `PacketEvents 2.15.1` with optional `ViaVersion` (`5.13.2`), `ViaBackwards` (`5.13.2`), `ViaRewind` (`load: BEFORE`, `required: false`); verified on live Paper `26.4` build `71`; builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
 | `:benchmarks` | **PASS** | JMH 1.37 `runJmh` executed cleanly |
 | `admin-ui/` | **PASS** | `ADMIN_UI_JS_CHECK: PASS` (`node --check`) |
 
@@ -46,8 +46,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 5. Build and Test Results
 - **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (exit code `0`).
-- **Test Suite (`PacketEngineTest`)**: **14 / 14 PASSED** (`0` failed, `0` skipped — including ice/speed/knockback, climbable/jump-boost/fall-landing, Fly hover, NoFall/Jesus, AimAssist, concurrency, and `jqwik` 1,000-try property test).
-- **Live Server Test (Paper `1.21.4` build `232` + `PacketEvents 2.7.0`)**: **PASS** for plugin loading (`Perfect Anticheat enabled (Java 21 / Paper 1.21)`), `/perfectac status`, `/perfectac alerts`, `/perfectac check Movement.Speed off/on`, and clean `Disabling PerfectAnticheat` shutdown with zero errors/exceptions. (Real Minecraft client connection, `ViaVersion`, and live Folia server remain **NOT TESTED**).
+- **Test Suite (`PacketEngineTest`)**: **16 / 16 PASSED** (`0` failed, `0` skipped — including ice/speed/knockback, climbable/jump-boost/fall-landing, Fly hover, NoFall/Jesus, AimAssist, concurrency, `legacy18ViaVersionClientDoesNotFalseFlagCombatOrTiming`, `pre121ViaBackwardsClientTranslationGracePreventsSpeedFalsePositives`, and `jqwik` 1,000-try property test).
+- **Live Server Test (Paper `26.4` build `71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`)**: **PASS** (`ViaVersion=true, ViaBackwards=true`, `/perfectac status` & `alerts` passed, clean shutdown, `0` errors). (Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server remain **NOT TESTED**).
 
 ---
 
@@ -74,10 +74,10 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 9. Compatibility Matrix
-- **Java 21 (OpenJDK 21.0.13.0.3)**: **PASS**
-- **Paper `1.21.4` (build `232` + `PacketEvents 2.7.0`) Live Server**: **PASS** (plugin enable, `/perfectac` commands, clean shutdown with zero errors/exceptions; real Minecraft client connection **NOT TESTED**)
+- **Java 21 (`:api`, `:core`, `:benchmarks`) & Java 25 (`:paper`)**: **PASS**
+- **Paper `26.4` (`build 71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`) Live Server**: **PASS** (`ViaVersion=true, ViaBackwards=true`, `/perfectac status` & `alerts` passed, clean shutdown, `0` errors; real Minecraft client network gameplay (`1.8`–`26.4`) **NOT TESTED**)
 - **Folia Live Server**: **NOT TESTED** (code uses `AsyncScheduler` + per-player synchronization + Folia `getTPS()` guard; requires live Folia verification)
-- **Multi-Version Clients (`ViaVersion`)**: **NOT TESTED**
+- **Real Minecraft Client Network Gameplay (`1.8`–`26.4`)**: **NOT TESTED**
 
 ---
 
@@ -113,16 +113,16 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 5. `player.getEyeHeight()` sampling implemented.
 
 ### Known Limitations
-1. Real Minecraft client connection, `ViaVersion`, and live Folia server execution remain **NOT TESTED** in this headless VM.
+1. Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server execution remain **NOT TESTED** in this headless VM.
 
 ---
 
 ## 15. Remaining Blockers
-- **Live Client / Folia / ViaVersion Verification**: Requires real Minecraft client connection, `ViaVersion`, and live Folia server testing.
+- **Live Client / Folia Verification**: Requires real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server testing.
 - **Public Release Publication**: Requires explicit Founder authorization.
 
 ---
 
 ## 16. Final Production-Readiness Assessment
-- **Core Engine & Build Quality**: **PASS** (clean Java 21 build, **14 / 14** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
-- **Production Server Readiness**: **PASS (Staging Paper `1.21.4` Server Lifecycle) / NOT TESTED (Real Client, ViaVersion, Live Folia)** — Ready for controlled alpha testing with real Minecraft clients on Paper `1.21.4`; **not** yet ready for unattended production release without live client, `ViaVersion`, and Folia verification.
+- **Core Engine & Build Quality**: **PASS** (clean Java 21/25 build, **16 / 16** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
+- **Production Server Readiness**: **PASS (Staging Paper `26.4` + `ViaVersion`/`ViaBackwards` Lifecycle) / NOT TESTED (Real Client `1.8`–`26.4`, Live Folia)** — Ready for controlled alpha testing with real Minecraft clients on Paper `26.4`; **not** yet ready for unattended production release without live client network gameplay and Folia verification.

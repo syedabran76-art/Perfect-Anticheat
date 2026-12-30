@@ -343,4 +343,71 @@ class PacketEngineTest {
         assertTrue(engine.violationEngine().currentVl(player, "Combat.ReachAndAura") > 0.0,
                 "Synthetic constant rotation (constantRotStreak >= 2) should flag Combat.ReachAndAura");
     }
+
+    @Test
+    void legacy18ViaVersionClientDoesNotFalseFlagCombatOrTiming() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext legacy18Env = new EnvironmentContext(false, false, false, false, false, false, 20.0, 47);
+        assertTrue(legacy18Env.isLegacy18Client());
+
+        int falsePositives = 0;
+        long timeNanos = 50_000_000L;
+        long seq = 1L;
+
+        // 1.8 PvP cadence (20 CPS = 50ms intervals, 1.5-3.20 reach) + single 30ms jitter burst
+        for (int i = 0; i < 8; i++) {
+            double reach = (i % 2 == 0) ? 1.5 : 3.20;
+            timeNanos += (i == 4) ? 30_000_000L : 50_000_000L;
+            falsePositives += engine.process("Legacy18PvPer", new PacketFrame(
+                    player, PacketType.ATTACK_ENTITY, timeNanos,
+                    0.0, 64.0, 0.0, 0.0f, 0.0f,
+                    true, false, false, reach, seq++
+            ), legacy18Env).size();
+        }
+
+        // Baseline movement frame followed by a 3-packet ViaVersion movement burst (<5ms intervals)
+        timeNanos += 50_000_000L;
+        falsePositives += engine.process("Legacy18PvPer", new PacketFrame(
+                player, PacketType.POSITION, timeNanos,
+                0.20, 64.0, 0.0, 0.0f, 0.0f,
+                true, false, false, 0.0, seq++
+        ), legacy18Env).size();
+
+        for (int b = 1; b <= 3; b++) {
+            timeNanos += 1_000_000L;
+            falsePositives += engine.process("Legacy18PvPer", new PacketFrame(
+                    player, PacketType.POSITION, timeNanos,
+                    0.20 + b * 0.20, 64.0, 0.0, 0.0f, 0.0f,
+                    true, false, false, 0.0, seq++
+            ), legacy18Env).size();
+        }
+
+        assertEquals(0, falsePositives, "Legacy 1.8 ViaVersion client should produce 0 false positives");
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Combat.AutoClicker"));
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Combat.ReachAndAura"));
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Network.TimingAnomaly"));
+    }
+
+    @Test
+    void pre121ViaBackwardsClientTranslationGracePreventsSpeedFalsePositives() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext pre121Env = new EnvironmentContext(false, false, false, false, false, false, 20.0, 763);
+        assertTrue(pre121Env.isPre121Client());
+        assertFalse(pre121Env.isLegacy18Client());
+
+        int falsePositives = 0;
+        for (int tick = 1; tick <= 15; tick++) {
+            // 0.75 b/t exceeds 0.72 base limit but is within +0.04 b/t translation grace (0.76)
+            falsePositives += engine.process("ViaBackwards1201", new PacketFrame(
+                    player, PacketType.POSITION, tick * 50_000_000L,
+                    tick * 0.75, 64.0, 0.0, 0.0f, 0.0f,
+                    true, false, false, 0.0, tick
+            ), pre121Env).size();
+        }
+
+        assertEquals(0, falsePositives, "Pre-1.21 ViaBackwards client within +0.04 b/t translation grace should produce 0 false positives");
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Movement.Speed"));
+    }
 }
