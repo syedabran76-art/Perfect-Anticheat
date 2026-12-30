@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perfect Anticheat — Administration Interface</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[#0B1220] text-slate-100 min-h-screen antialiased">
+  <header class="bg-[#0A2540] border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-[#1D4ED8] flex items-center justify-center font-bold text-xs">PA</div>
+      <div>
+        <h1 class="text-sm sm:text-base font-semibold">Perfect Anticheat — Admin Console</h1>
+        <p class="text-xs text-slate-300">Paper 1.21 · Folia-Ready · Local Static Preview (No Live Server Connected)</p>
+      </div>
+    </div>
+    <span class="px-2.5 py-1 rounded text-xs font-mono bg-slate-900 border border-slate-700 text-slate-300">v0.1.0-SNAPSHOT</span>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <section class="lg:col-span-2 bg-[#111A2E] border border-slate-800 rounded-lg p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold">Detection Modules &amp; Sample Replay Trace</h2>
+        <span class="text-xs font-mono text-amber-300">Sample Fixture Data</span>
+      </div>
+      <div id="checks-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+    </section>
+
+    <aside class="bg-[#111A2E] border border-slate-800 rounded-lg p-4 space-y-3">
+      <h2 class="text-sm font-semibold">Core Thresholds (`AnticheatConfig`)</h2>
+      <dl class="space-y-2 text-xs font-mono">
+        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxHorizontalSpeedPerTick</dt><dd>0.72</dd></div>
+        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxReachBlocks</dt><dd>3.15</dd></div>
+        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">maxLatencyCompensationMs</dt><dd>350.0 ms</dd></div>
+        <div class="flex justify-between border-b border-slate-800 pb-1.5"><dt class="text-slate-400">alertThreshold</dt><dd>5.0 VL</dd></div>
+        <div class="flex justify-between"><dt class="text-slate-400">replayBufferCapacity</dt><dd>256 frames</dd></div>
+      </dl>
+    </aside>
+  </main>
+
+  <script>
+    const modules = [
+      { id: 'Network.ProtocolSequence', cat: 'NETWORK', state: 'Enabled' },
+      { id: 'Movement.Fly', cat: 'MOVEMENT', state: 'Enabled' },
+      { id: 'Movement.Speed', cat: 'MOVEMENT', state: 'Enabled' },
+      { id: 'Movement.NoFallJesus', cat: 'MOVEMENT', state: 'Enabled' },
+      { id: 'Combat.ReachAndAura', cat: 'COMBAT', state: 'Enabled' },
+      { id: 'PlayerAction.ScaffoldAndInventory', cat: 'PLAYER_ACTION', state: 'Enabled' }
+    ];
+    document.getElementById('checks-list').innerHTML = modules.map(m => `
+      <div class="p-3 rounded bg-[#0B1220] border border-slate-800 flex items-center justify-between">
+        <div>
+          <div class="font-mono font-medium text-white">${m.id}</div>
+          <div class="text-[11px] text-slate-400">${m.cat}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">${m.state}</span>
+      </div>
+    `).join('');
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+name: PerfectAnticheat
+version: 0.1.0-SNAPSHOT
+main: com.narostudios.perfectanticheat.paper.PerfectAnticheatPlugin
+api-version: "1.21"
+folia-supported: true
+authors:
+  - NARO STUDIOS
+description: High-precision Paper & Folia anticheat powered by PacketEvents and Java 21.
+dependencies:
+  server:
+    packetevents:
+      load: BEFORE
+      required: true
