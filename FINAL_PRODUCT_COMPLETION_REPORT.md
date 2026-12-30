@@ -9,7 +9,7 @@
 ---
 
 ## 1. Executive Summary
-NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Java 21 + Gradle Kotlin DSL codebase (`:api`, `:core`, `:paper`, `:benchmarks`, `admin-ui/`) builds cleanly with `-Xlint:all,-serial`, passes all 9 automated JUnit 5 + `jqwik` tests, achieves **272.445 ± 54.366 ns/op** in OpenJDK JMH 1.37, and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Live Paper/Folia server execution remains **NOT TESTED** in this headless container.
+NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Java 21 + Gradle Kotlin DSL codebase (`:api`, `:core`, `:paper`, `:benchmarks`, `admin-ui/`) builds cleanly with `-Xlint:all,-serial`, passes all **14 / 14** automated JUnit 5 + `jqwik` tests, achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `1.21.4` build `232` + `PacketEvents 2.7.0`** plugin loading, command execution, and clean shutdown verification, and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client connection, `ViaVersion`, and live Folia server execution remain **NOT TESTED**.
 
 ---
 
@@ -37,25 +37,17 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | `:api` | **PASS** | Compiles cleanly with `-Xlint:all,-serial`; zero runtime deps |
-| `:core` | **PASS** | Compiles cleanly; 9/9 JUnit 5 + `jqwik` tests pass |
-| `:paper` | **PASS (Compile/Package)** / **NOT TESTED (Live Server)** | Compiles against `paper-api:1.21.4-R0.1-SNAPSHOT` & `packetevents-spigot:2.7.0`; builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
+| `:core` | **PASS** | Compiles cleanly; **14 / 14** JUnit 5 + `jqwik` tests pass |
+| `:paper` | **PASS (Live Server Plugin/Command/Shutdown)** / **NOT TESTED (Real Client / Folia)** | Compiles against `paper-api:1.21.4-R0.1-SNAPSHOT` & `packetevents-spigot:2.7.0`; verified on live Paper `1.21.4` build `232` + `PacketEvents 2.7.0`; builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
 | `:benchmarks` | **PASS** | JMH 1.37 `runJmh` executed cleanly |
 | `admin-ui/` | **PASS** | `ADMIN_UI_JS_CHECK: PASS` (`node --check`) |
 
 ---
 
 ## 5. Build and Test Results
-- **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (`BUILD SUCCESSFUL in 28s`, 10 tasks executed, exit code `0`).
-- **Test Suite (`PacketEngineTest`)**: **9/9 PASSED** (`0` failures, `0` errors, `0` skipped):
-  - `legitimateSprintAndHighLatencyAndLowTpsDoNotFalseFlag()` — **PASS**
-  - `impossibleSpeedFlagsAndEmitsViolationAboveThreshold()` — **PASS**
-  - `autoClickerAndTimingAnomalyDetectBursts()` — **PASS**
-  - `nanFrameDoesNotPoisonNextMovementEvaluation()` — **PASS**
-  - `keepAliveNonceValidationBlocksSpoofedRttAndAcceptsValidNonce()` — **PASS**
-  - `flyCombatActionConfigAndDebugSnapshotWorkEndToEnd()` — **PASS**
-  - `concurrentMultiPlayerProcessingRemainsConsistent()` — **PASS**
-  - `replayRecorderWraparoundAndBounds()` — **PASS**
-  - `legitimateSlowWalkNeverFlagsSpeed` (`jqwik` 1,000 tries) — **PASS**
+- **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (exit code `0`).
+- **Test Suite (`PacketEngineTest`)**: **14 / 14 PASSED** (`0` failed, `0` skipped — including ice/speed/knockback, climbable/jump-boost/fall-landing, Fly hover, NoFall/Jesus, AimAssist, concurrency, and `jqwik` 1,000-try property test).
+- **Live Server Test (Paper `1.21.4` build `232` + `PacketEvents 2.7.0`)**: **PASS** for plugin loading (`Perfect Anticheat enabled (Java 21 / Paper 1.21)`), `/perfectac status`, `/perfectac alerts`, `/perfectac check Movement.Speed off/on`, and clean `Disabling PerfectAnticheat` shutdown with zero errors/exceptions. (Real Minecraft client connection, `ViaVersion`, and live Folia server remain **NOT TESTED**).
 
 ---
 
@@ -68,8 +60,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 7. Performance Measurements (OpenJDK JMH 1.37)
 - **Hardware / VM**: `4` vCPUs (`Intel(R) Xeon(R) CPU @ 2.30GHz`), `15 GiB` RAM, Linux `6.18.65` amd64, OpenJDK `21.0.13.0.3`.
-- **Benchmark**: `PacketEngineBenchmark.processLegitMovementPacket` (`avgt`, 2 warmup × 1s, 3 measurement × 1s, 1 fork):
-  - **Measured Score**: **`272.445 ± 54.366 ns/op`** (`min 269.068`, `max 274.707`, `stdev 2.980 ns/op`, ~`3.67M` packets/s single-thread).
+- **Benchmark**: `PacketEngineBenchmark.processLegitMovementPacket`:
+  - **Measured Score**: **`363.555 ± 209.172 ns/op`** (`min 353.676`, `max 376.127`, `stdev 11.465 ns/op`).
 
 ---
 
@@ -82,9 +74,9 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 9. Compatibility Matrix
-- **Java 21 (OpenJDK 21.0.13)**: **PASS**
-- **Paper `1.21.4` Live Server**: **NOT TESTED**
-- **Folia Live Server**: **NOT TESTED** (code uses `AsyncScheduler` + per-player synchronization; requires live Folia verification)
+- **Java 21 (OpenJDK 21.0.13.0.3)**: **PASS**
+- **Paper `1.21.4` (build `232` + `PacketEvents 2.7.0`) Live Server**: **PASS** (plugin enable, `/perfectac` commands, clean shutdown with zero errors/exceptions; real Minecraft client connection **NOT TESTED**)
+- **Folia Live Server**: **NOT TESTED** (code uses `AsyncScheduler` + per-player synchronization + Folia `getTPS()` guard; requires live Folia verification)
 - **Multi-Version Clients (`ViaVersion`)**: **NOT TESTED**
 
 ---
@@ -106,24 +98,31 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 13. Release Artifact Location
-- **Local JAR**: `/home/antigravity/syedabran76-art/Perfect-Anticheat/paper/build/libs/PerfectAnticheat-0.1.0-SNAPSHOT.jar` (`57K`)
-- **SHA-256**: `815d3d971a1837cc8af5b79ca9f2acfd1c0a0528ee0d1425049c85e2509bacc2`
+- **Local JAR**: `/home/antigravity/syedabran76-art/Perfect-Anticheat/paper/build/libs/PerfectAnticheat-0.1.0-SNAPSHOT.jar`
+- **SHA-256**: `e1e3857eb095c6c62fdba8f7faa8df750b5b3ebada631086f3911a64b8b78aa2`
 - **Public GitHub Release**: **BLOCKED** (held pending explicit Founder release authorization).
 
 ---
 
-## 14. Known Limitations
-1. Live Paper `1.21.4` and Folia server execution has not been run in this headless VM.
-2. `EnvironmentContext` in `PerfectAnticheatPlugin` currently supplies live server TPS (`getServer().getTPS()[0]`) while block-collision flags (`onIce`/`onSlime`/`onClimbable`) default to `false` until region-safe block sampling is wired in M2.
+## 14. Fixed Defects & Known Limitations
+### Fixed Defects
+1. Paper `BasicCommand` + `LifecycleEvents.COMMANDS` startup crash resolved.
+2. `Check.removePlayer(UUID)` disconnect cleanup implemented.
+3. Post-quit `UserDisconnectEvent` eviction implemented.
+4. Folia `getTPS()` guard added.
+5. `player.getEyeHeight()` sampling implemented.
+
+### Known Limitations
+1. Real Minecraft client connection, `ViaVersion`, and live Folia server execution remain **NOT TESTED** in this headless VM.
 
 ---
 
 ## 15. Remaining Blockers
-- **Live Server Verification**: Requires a Paper `1.21.4` / Folia test server run.
+- **Live Client / Folia / ViaVersion Verification**: Requires real Minecraft client connection, `ViaVersion`, and live Folia server testing.
 - **Public Release Publication**: Requires explicit Founder authorization.
 
 ---
 
 ## 16. Final Production-Readiness Assessment
-- **Core Engine & Build Quality**: **PASS** (clean Java 21 build, 9/9 automated tests, `272.4 ns/op` JMH).
-- **Production Server Readiness**: **CONDITIONAL / NOT TESTED ON LIVE PAPER/FOLIA** — Ready for controlled alpha testing on a staging Paper `1.21.4` server; **not** yet ready for unattended production release without live-server verification.
+- **Core Engine & Build Quality**: **PASS** (clean Java 21 build, **14 / 14** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
+- **Production Server Readiness**: **PASS (Staging Paper `1.21.4` Server Lifecycle) / NOT TESTED (Real Client, ViaVersion, Live Folia)** — Ready for controlled alpha testing with real Minecraft clients on Paper `1.21.4`; **not** yet ready for unattended production release without live client, `ViaVersion`, and Folia verification.

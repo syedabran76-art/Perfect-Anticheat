@@ -4,9 +4,9 @@ import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.PacketEngine;
 import com.narostudios.perfectanticheat.core.replay.DebugSnapshot;
+import io.papermc.paper.command.brigadier.BasicCommand;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.Bukkit;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -20,7 +20,7 @@ import java.util.Map;
 /**
  * Administrative command handler for /perfectac.
  */
-public final class PerfectAcCommand implements CommandExecutor {
+public final class PerfectAcCommand implements BasicCommand {
     private final PerfectAnticheatPlugin plugin;
     private final PacketEngine engine;
 
@@ -30,22 +30,28 @@ public final class PerfectAcCommand implements CommandExecutor {
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    public String permission() {
+        return "perfectanticheat.admin";
+    }
+
+    @Override
+    public void execute(CommandSourceStack stack, String[] args) {
+        CommandSender sender = stack.getSender();
         if (!sender.hasPermission("perfectanticheat.admin")) {
             sender.sendMessage("[PerfectAC] Permission denied.");
-            return true;
+            return;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
             sender.sendMessage("[PerfectAC] Active players: " + engine.stateEngine().activePlayerCount()
                     + " | Checks: " + engine.registeredChecks().size()
                     + " | Recent alerts: " + engine.violationEngine().recentAlerts().size());
-            return true;
+            return;
         }
         if (args[0].equalsIgnoreCase("alerts")) {
             List<ViolationEvent> recent = engine.violationEngine().recentAlerts();
             if (recent.isEmpty()) {
                 sender.sendMessage("[PerfectAC] No alerts recorded.");
-                return true;
+                return;
             }
             int start = Math.max(0, recent.size() - 5);
             for (int i = start; i < recent.size(); i++) {
@@ -53,13 +59,13 @@ public final class PerfectAcCommand implements CommandExecutor {
                 sender.sendMessage(String.format("[PerfectAC] %s | %s | VL=%.2f | conf=%.2f | %s",
                         v.playerName(), v.checkName(), v.totalViolationLevel(), v.confidence(), v.evidence()));
             }
-            return true;
+            return;
         }
         if (args[0].equalsIgnoreCase("profile") && args.length >= 2) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) {
                 sender.sendMessage("[PerfectAC] Player not online: " + args[1]);
-                return true;
+                return;
             }
             PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
             sender.sendMessage(String.format("[PerfectAC] %s | RTT=%.1fms (jitter=%.1fms) | AirTicks=%d | CPS=%d",
@@ -67,20 +73,20 @@ public final class PerfectAcCommand implements CommandExecutor {
             for (Map.Entry<String, Double> e : snap.checkViolationLevels().entrySet()) {
                 sender.sendMessage("  - " + e.getKey() + ": VL=" + String.format("%.2f", e.getValue()));
             }
-            return true;
+            return;
         }
         if (args[0].equalsIgnoreCase("check") && args.length >= 3) {
             String checkName = args[1];
             boolean enable = args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("true");
             engine.updateConfig(engine.config().withCheckEnabled(checkName, enable));
             sender.sendMessage("[PerfectAC] Check " + checkName + " -> " + (enable ? "ENABLED" : "DISABLED"));
-            return true;
+            return;
         }
         if (args[0].equalsIgnoreCase("export") && args.length >= 2) {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) {
                 sender.sendMessage("[PerfectAC] Player not online: " + args[1]);
-                return true;
+                return;
             }
             PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
             List<ViolationEvent> playerAlerts = engine.violationEngine().recentAlerts().stream()
@@ -94,16 +100,15 @@ public final class PerfectAcCommand implements CommandExecutor {
                 Path out = exportsDir.resolve(safeName).normalize();
                 if (!out.startsWith(exportsDir)) {
                     sender.sendMessage("[PerfectAC] Invalid export path.");
-                    return true;
+                    return;
                 }
                 Files.writeString(out, json, StandardCharsets.UTF_8);
                 sender.sendMessage("[PerfectAC] Exported snapshot to " + out.getFileName());
             } catch (IOException ex) {
                 sender.sendMessage("[PerfectAC] Export failed: " + ex.getMessage());
             }
-            return true;
+            return;
         }
         sender.sendMessage("[PerfectAC] Usage: /perfectac <status|alerts|profile <player>|check <name> <on|off>|export <player>>");
-        return true;
     }
 }

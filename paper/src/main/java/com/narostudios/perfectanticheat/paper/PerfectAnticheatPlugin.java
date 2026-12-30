@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Client;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
@@ -39,18 +40,26 @@ import java.util.UUID;
  */
 public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener {
     private PacketEngine packetEngine;
+    private PaperEnvironmentSampler environmentSampler;
     private PacketListenerCommon packetListener;
 
     @Override
     public void onEnable() {
         AnticheatConfig config = loadConfig();
         this.packetEngine = new PacketEngine(config);
+        this.environmentSampler = new PaperEnvironmentSampler(this);
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(environmentSampler, this);
+        environmentSampler.startAllOnline();
 
-        var cmd = getCommand("perfectac");
-        if (cmd != null) {
-            cmd.setExecutor(new PerfectAcCommand(this, packetEngine));
-        }
+        getLifecycleManager().registerEventHandler(
+                io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents.COMMANDS,
+                event -> event.registrar().register(
+                        "perfectac",
+                        "Perfect Anticheat administrative diagnostics and configuration.",
+                        new PerfectAcCommand(this, packetEngine)
+                )
+        );
 
         this.packetListener = PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
             @Override
@@ -82,8 +91,7 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                     return;
                 }
 
-                double tps = Math.min(20.0, getServer().getTPS()[0]);
-                EnvironmentContext env = new EnvironmentContext(false, false, false, false, false, false, tps);
+                EnvironmentContext env = environmentSampler.environmentFor(playerId);
                 List<ViolationEvent> alerts = packetEngine.process(name, frame, env);
                 if (!alerts.isEmpty()) {
                     getServer().getAsyncScheduler().runNow(PerfectAnticheatPlugin.this, task -> {
@@ -95,6 +103,18 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
                     });
                 }
             }
+
+            @Override
+            public void onUserDisconnect(UserDisconnectEvent event) {
+                if (event.getUser() == null || event.getUser().getUUID() == null) {
+                    return;
+                }
+                UUID playerId = event.getUser().getUUID();
+                if (environmentSampler != null) {
+                    environmentSampler.removePlayer(playerId);
+                }
+                packetEngine.removePlayer(playerId);
+            }
         });
         getLogger().info("Perfect Anticheat enabled (Java 21 / Paper 1.21).");
     }
@@ -105,13 +125,19 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
             PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
             packetListener = null;
         }
+        if (environmentSampler != null) {
+            environmentSampler.clearAll();
+        }
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
-        packetEngine.stateEngine().remove(playerId);
-        packetEngine.violationEngine().remove(playerId);
+        if (environmentSampler != null) {
+            environmentSampler.removePlayer(playerId);
+            environmentSampler.removeEntityBounds(event.getPlayer().getEntityId());
+        }
+        packetEngine.removePlayer(playerId);
     }
 
     private AnticheatConfig loadConfig() {
@@ -139,6 +165,9 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
         float ppitch = prev != null ? prev.pitch() : 0.0f;
         boolean pground = prev != null && prev.onGround();
 
+        boolean inLiquid = environmentSampler.isInLiquid(playerId);
+        boolean gliding = environmentSampler.isGliding(playerId);
+
         if (WrapperPlayClientPlayerFlying.isFlying(type)) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             double x = flying.hasPositionChanged() ? flying.getLocation().getX() : px;
@@ -149,14 +178,17 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
             PacketType mapped = (flying.hasPositionChanged() && flying.hasRotationChanged()) ? PacketType.POSITION_LOOK
                     : (flying.hasPositionChanged() ? PacketType.POSITION
                     : (flying.hasRotationChanged() ? PacketType.LOOK : PacketType.FLYING));
-            return new PacketFrame(playerId, mapped, now, x, y, z, yaw, pitch, flying.isOnGround(), false, false, 0.0, state.nextSequenceId());
+            return new PacketFrame(playerId, mapped, now, x, y, z, yaw, pitch, flying.isOnGround(), inLiquid, gliding, 0.0, state.nextSequenceId());
         }
         if (type == Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             if (interact.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 return null;
             }
-            return new PacketFrame(playerId, PacketType.ATTACK_ENTITY, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+            double targetDistance = prev != null
+                    ? environmentSampler.computeEyeToEntityDistance(px, py + environmentSampler.eyeHeight(playerId), pz, interact.getEntityId())
+                    : 0.0;
+            return new PacketFrame(playerId, PacketType.ATTACK_ENTITY, now, px, py, pz, pyaw, ppitch, pground, inLiquid, gliding, targetDistance, state.nextSequenceId());
         }
         if (type == Client.PLAYER_BLOCK_PLACEMENT || type == Client.USE_ITEM) {
             return new PacketFrame(playerId, PacketType.BLOCK_PLACE, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());

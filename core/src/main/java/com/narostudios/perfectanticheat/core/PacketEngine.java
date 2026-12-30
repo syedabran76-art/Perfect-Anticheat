@@ -94,7 +94,7 @@ public final class PacketEngine {
                 PacketFrame prev = (check == protocolCheck || check instanceof TimingAnomalyCheck || check instanceof AutoClickerCheck)
                         ? state.lastAnyFrame()
                         : previousMovement;
-                CheckResult raw = check.evaluate(frame, prev, rtt);
+                CheckResult raw = check.evaluate(frame, prev, rtt, env == null ? EnvironmentContext.NORMAL : env);
                 CheckResult correlated = check == protocolCheck
                         ? raw
                         : correlator.correlate(raw, rtt, jitter, env, activeConfig.minCorrelatedConfidence());
@@ -143,6 +143,17 @@ public final class PacketEngine {
                 || type == PacketType.POSITION_LOOK
                 || type == PacketType.LOOK
                 || type == PacketType.FLYING;
+    }
+
+    public void removePlayer(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        stateEngine.remove(playerId);
+        violationEngine.remove(playerId);
+        for (Check check : checks) {
+            check.removePlayer(playerId);
+        }
     }
 
     public PlayerStateEngine stateEngine() {

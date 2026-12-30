@@ -9,4 +9,11 @@ public interface Check {
     CheckCategory category();
 
     CheckResult evaluate(PacketFrame current, PacketFrame previous, double estimatedRttMs);
+
+    default CheckResult evaluate(PacketFrame current, PacketFrame previous, double estimatedRttMs, EnvironmentContext env) {
+        return evaluate(current, previous, estimatedRttMs);
+    }
+
+    default void removePlayer(java.util.UUID playerId) {
+    }
 }

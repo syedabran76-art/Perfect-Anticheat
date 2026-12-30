@@ -191,4 +191,156 @@ class PacketEngineTest {
     Arbitrary<Double> legitStep() {
         return Arbitraries.doubles().between(0.0, 0.28);
     }
+
+    @Test
+    void legitimateIceSpeedAndKnockbackGraceDoNotFalseFlag() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext iceSpeedKbEnv = new EnvironmentContext(true, false, false, true, false, true, 20.0);
+
+        int falsePositives = 0;
+        for (int tick = 1; tick <= 30; tick++) {
+            PacketFrame frame = new PacketFrame(
+                    player, PacketType.POSITION_LOOK, tick * 50_000_000L,
+                    tick * 2.1, 64.0, 0.0, 45.0f, 0.0f,
+                    true, false, false, 0.0, tick
+            );
+            falsePositives += engine.process("IceSpeedKbPlayer", frame, iceSpeedKbEnv).size();
+        }
+        assertEquals(0, falsePositives, "Legitimate onIce + hasSpeedEffect + knockbackGrace movement must produce 0 false positives");
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Movement.Speed"));
+    }
+
+    @Test
+    void legitimateClimbableJumpBoostAndFallLandingDoNotFalseFlag() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID climber = UUID.randomUUID();
+        EnvironmentContext climbJumpEnv = new EnvironmentContext(false, false, true, false, true, false, 20.0);
+
+        int climbFalsePositives = 0;
+        double climbY = 64.0;
+        for (int tick = 1; tick <= 20; tick++) {
+            climbY += (tick % 5 == 0) ? 0.55 : 0.12;
+            PacketFrame frame = new PacketFrame(
+                    climber, PacketType.POSITION_LOOK, tick * 50_000_000L,
+                    0.0, climbY, 0.0, 0.0f, 0.0f,
+                    false, false, false, 0.0, tick
+            );
+            climbFalsePositives += engine.process("ClimbJumpPlayer", frame, climbJumpEnv).size();
+        }
+        assertEquals(0, climbFalsePositives, "Legitimate onClimbable + hasJumpBoost vertical movement must produce 0 false positives");
+        assertEquals(0.0, engine.violationEngine().currentVl(climber, "Movement.Fly"));
+        assertEquals(0.0, engine.violationEngine().currentVl(climber, "Movement.NoFallJesus"));
+
+        UUID faller = UUID.randomUUID();
+        int fallFalsePositives = 0;
+        long seq = 1L;
+        double y = 74.0;
+        double dy = 0.0;
+
+        fallFalsePositives += engine.process("LegitFaller", new PacketFrame(
+                faller, PacketType.POSITION, seq * 50_000_000L,
+                0.0, y, 0.0, 0.0f, 0.0f, true, false, false, 0.0, seq++
+        )).size();
+
+        for (int tick = 1; tick <= 9; tick++) {
+            dy = (dy - 0.08) * 0.98;
+            y += dy;
+            fallFalsePositives += engine.process("LegitFaller", new PacketFrame(
+                    faller, PacketType.POSITION, seq * 50_000_000L,
+                    0.0, y, 0.0, 0.0f, 0.0f, false, false, false, 0.0, seq++
+            )).size();
+        }
+
+        // Legitimate landing tick (dy < -0.35 with onGround = true) followed by stationary ground tick
+        dy = (dy - 0.08) * 0.98;
+        y += dy;
+        fallFalsePositives += engine.process("LegitFaller", new PacketFrame(
+                faller, PacketType.POSITION, seq * 50_000_000L,
+                0.0, y, 0.0, 0.0f, 0.0f, true, false, false, 0.0, seq++
+        )).size();
+        fallFalsePositives += engine.process("LegitFaller", new PacketFrame(
+                faller, PacketType.POSITION, seq * 50_000_000L,
+                0.0, y, 0.0, 0.0f, 0.0f, true, false, false, 0.0, seq
+        )).size();
+
+        assertEquals(0, fallFalsePositives, "Legitimate fall and ground landing must produce 0 false positives");
+        assertEquals(0.0, engine.violationEngine().currentVl(faller, "Movement.Fly"));
+        assertEquals(0.0, engine.violationEngine().currentVl(faller, "Movement.NoFallJesus"));
+    }
+
+    @Test
+    void sustainedMidAirHoverFlagsFlyCheck() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+
+        for (int tick = 1; tick <= 6; tick++) {
+            engine.process("HoverClient", new PacketFrame(
+                    player, PacketType.POSITION, tick * 50_000_000L,
+                    tick * 0.15, 70.0, 0.0, 0.0f, 0.0f,
+                    false, false, false, 0.0, tick
+            ));
+        }
+        assertTrue(engine.violationEngine().currentVl(player, "Movement.Fly") > 0.0,
+                "Sustained mid-air hover (hoverStreak >= 3) should flag Movement.Fly");
+    }
+
+    @Test
+    void liquidSurfaceWalkAndMidAirSpoofedGroundFlagNoFallAndJesusCheck() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        UUID jesusPlayer = UUID.randomUUID();
+        for (int tick = 1; tick <= 5; tick++) {
+            engine.process("JesusClient", new PacketFrame(
+                    jesusPlayer, PacketType.POSITION, tick * 50_000_000L,
+                    tick * 0.30, 62.0, 0.0, 0.0f, 0.0f,
+                    true, true, false, 0.0, tick
+            ));
+        }
+        assertTrue(engine.violationEngine().currentVl(jesusPlayer, "Movement.NoFallJesus") > 0.0,
+                "Liquid surface walk (liquidWalkTicks >= 3) should flag Movement.NoFallJesus");
+
+        UUID noFallPlayer = UUID.randomUUID();
+        long seq = 1L;
+        double y = 80.0;
+        for (int tick = 1; tick <= 5; tick++) {
+            y -= 0.6;
+            engine.process("NoFallClient", new PacketFrame(
+                    noFallPlayer, PacketType.POSITION, seq * 50_000_000L,
+                    0.0, y, 0.0, 0.0f, 0.0f,
+                    false, false, false, 0.0, seq++
+            ));
+        }
+        // Spoof onGround = true mid-air while continuing to fall
+        y -= 0.6;
+        engine.process("NoFallClient", new PacketFrame(
+                noFallPlayer, PacketType.POSITION, seq * 50_000_000L,
+                0.0, y, 0.0, 0.0f, 0.0f,
+                true, false, false, 0.0, seq++
+        ));
+        y -= 0.6;
+        engine.process("NoFallClient", new PacketFrame(
+                noFallPlayer, PacketType.POSITION, seq * 50_000_000L,
+                0.0, y, 0.0, 0.0f, 0.0f,
+                true, false, false, 0.0, seq
+        ));
+        assertTrue(engine.violationEngine().currentVl(noFallPlayer, "Movement.NoFallJesus") > 0.0,
+                "Mid-air spoofed onGround while falling should flag Movement.NoFallJesus");
+    }
+
+    @Test
+    void aimAssistSyntheticConstantRotationFlagsCombatCheck() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+
+        for (int tick = 1; tick <= 5; tick++) {
+            engine.process("AimAssistClient", new PacketFrame(
+                    player, PacketType.POSITION_LOOK, tick * 50_000_000L,
+                    0.0, 64.0, 0.0, tick * 5.0f, 0.0f,
+                    true, false, false, 0.0, tick
+            ));
+        }
+        assertTrue(engine.violationEngine().currentVl(player, "Combat.ReachAndAura") > 0.0,
+                "Synthetic constant rotation (constantRotStreak >= 2) should flag Combat.ReachAndAura");
+    }
 }
