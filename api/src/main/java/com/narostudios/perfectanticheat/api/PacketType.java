@@ -13,5 +13,6 @@ public enum PacketType {
     BLOCK_DIG,
     INVENTORY_ACTION,
     KEEP_ALIVE_ACK,
-    PING_ACK
+    PING_ACK,
+    SERVER_VELOCITY
 }

@@ -1,12 +1,16 @@
 package com.narostudios.perfectanticheat.core.config;
 
+import com.narostudios.perfectanticheat.api.CheckConfig;
+
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
 /**
- * Immutable configuration for Perfect Anticheat core engines and check thresholds.
+ * Immutable configuration for Perfect Anticheat core engines and per-check thresholds.
  */
 public record AnticheatConfig(
         double maxHorizontalSpeedPerTick,
@@ -18,8 +22,36 @@ public record AnticheatConfig(
         int maxClicksPerSecond,
         int replayBufferCapacity,
         boolean debugMode,
-        Set<String> disabledChecks
+        Set<String> disabledChecks,
+        Map<String, CheckConfig> checkConfigs
 ) {
+    public AnticheatConfig(
+            double maxHorizontalSpeedPerTick,
+            double maxReachBlocks,
+            double maxLatencyCompensationMs,
+            double violationDecayPerSecond,
+            double alertThreshold,
+            double minCorrelatedConfidence,
+            int maxClicksPerSecond,
+            int replayBufferCapacity,
+            boolean debugMode,
+            Set<String> disabledChecks
+    ) {
+        this(
+                maxHorizontalSpeedPerTick,
+                maxReachBlocks,
+                maxLatencyCompensationMs,
+                violationDecayPerSecond,
+                alertThreshold,
+                minCorrelatedConfidence,
+                maxClicksPerSecond,
+                replayBufferCapacity,
+                debugMode,
+                disabledChecks,
+                Map.of()
+        );
+    }
+
     public AnticheatConfig {
         if (maxHorizontalSpeedPerTick <= 0.0 || maxReachBlocks <= 0.0 || alertThreshold <= 0.0) {
             throw new IllegalArgumentException("Thresholds must be positive");
@@ -34,6 +66,7 @@ public record AnticheatConfig(
             throw new IllegalArgumentException("replayBufferCapacity must be >= 16");
         }
         disabledChecks = disabledChecks == null ? Set.of() : Set.copyOf(disabledChecks);
+        checkConfigs = checkConfigs == null ? Map.of() : Map.copyOf(checkConfigs);
     }
 
     public static AnticheatConfig defaults() {
@@ -47,26 +80,57 @@ public record AnticheatConfig(
                 20,
                 256,
                 false,
-                Set.of()
+                Set.of(),
+                Map.of()
         );
     }
 
+    public CheckConfig checkConfig(String checkName) {
+        CheckConfig base = checkConfigs.getOrDefault(checkName, CheckConfig.DEFAULT);
+        if (disabledChecks.contains(checkName) && base.enabled()) {
+            return base.withEnabled(false);
+        }
+        return base;
+    }
+
     public boolean isCheckEnabled(String checkName) {
-        return !disabledChecks.contains(checkName);
+        return checkConfig(checkName).enabled();
     }
 
     public AnticheatConfig withCheckEnabled(String checkName, boolean enabled) {
-        Set<String> next = new HashSet<>(disabledChecks);
+        Set<String> nextDisabled = new HashSet<>(disabledChecks);
         if (enabled) {
-            next.remove(checkName);
+            nextDisabled.remove(checkName);
         } else {
-            next.add(checkName);
+            nextDisabled.add(checkName);
+        }
+        Map<String, CheckConfig> nextConfigs = new HashMap<>(checkConfigs);
+        CheckConfig existing = nextConfigs.getOrDefault(checkName, CheckConfig.DEFAULT);
+        nextConfigs.put(checkName, existing.withEnabled(enabled));
+        return new AnticheatConfig(
+                maxHorizontalSpeedPerTick, maxReachBlocks, maxLatencyCompensationMs,
+                violationDecayPerSecond, alertThreshold, minCorrelatedConfidence,
+                maxClicksPerSecond, replayBufferCapacity, debugMode,
+                Collections.unmodifiableSet(nextDisabled),
+                Collections.unmodifiableMap(nextConfigs)
+        );
+    }
+
+    public AnticheatConfig withCheckConfig(String checkName, CheckConfig checkConfig) {
+        Map<String, CheckConfig> nextConfigs = new HashMap<>(checkConfigs);
+        nextConfigs.put(checkName, checkConfig);
+        Set<String> nextDisabled = new HashSet<>(disabledChecks);
+        if (checkConfig.enabled()) {
+            nextDisabled.remove(checkName);
+        } else {
+            nextDisabled.add(checkName);
         }
         return new AnticheatConfig(
                 maxHorizontalSpeedPerTick, maxReachBlocks, maxLatencyCompensationMs,
                 violationDecayPerSecond, alertThreshold, minCorrelatedConfidence,
                 maxClicksPerSecond, replayBufferCapacity, debugMode,
-                Collections.unmodifiableSet(next)
+                Collections.unmodifiableSet(nextDisabled),
+                Collections.unmodifiableMap(nextConfigs)
         );
     }
 
@@ -88,6 +152,30 @@ public record AnticheatConfig(
                 disabled.add(s.trim());
             }
         }
-        return new AnticheatConfig(speed, reach, rtt, decay, threshold, minConf, maxCps, replayCap, debug, disabled);
+
+        Map<String, CheckConfig> perCheck = new HashMap<>();
+        Set<String> checkNames = new HashSet<>();
+        for (String key : props.stringPropertyNames()) {
+            if (key.startsWith("checks.")) {
+                String rest = key.substring("checks.".length());
+                int lastDot = rest.lastIndexOf('.');
+                if (lastDot > 0) {
+                    checkNames.add(rest.substring(0, lastDot));
+                }
+            }
+        }
+        for (String checkName : checkNames) {
+            String prefix = "checks." + checkName + ".";
+            boolean enabled = Boolean.parseBoolean(props.getProperty(prefix + "enabled", String.valueOf(!disabled.contains(checkName))));
+            boolean experimental = Boolean.parseBoolean(props.getProperty(prefix + "experimental", "false"));
+            boolean setback = Boolean.parseBoolean(props.getProperty(prefix + "setback", "true"));
+            double maxVl = Double.parseDouble(props.getProperty(prefix + "maxVl", "20.0"));
+            perCheck.put(checkName, new CheckConfig(enabled, experimental, setback, maxVl));
+            if (!enabled) {
+                disabled.add(checkName);
+            }
+        }
+
+        return new AnticheatConfig(speed, reach, rtt, decay, threshold, minConf, maxCps, replayCap, debug, disabled, perCheck);
     }
 }

@@ -9,12 +9,28 @@ import com.narostudios.perfectanticheat.api.PacketType;
 import com.narostudios.perfectanticheat.core.config.AnticheatConfig;
 import com.narostudios.perfectanticheat.core.physics.MovementPredictor;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- * Detects horizontal movement exceeding vanilla sprint-jump envelope with environment and latency compensation.
+ * Detects horizontal movement exceeding vanilla sprint-jump envelope and sustained mid-air strafe acceleration
+ * with environment (ice, slime, speed, knockback, TPS, ViaVersion) and latency compensation.
  */
 public final class SpeedCheck implements Check {
+    private static final class SpeedState {
+        boolean hasPrevDist;
+        double prevDist;
+        int airStrafeStreak;
+
+        void resetStrafe() {
+            airStrafeStreak = 0;
+        }
+    }
+
     private final AnticheatConfig config;
     private final MovementPredictor predictor = new MovementPredictor();
+    private final Map<UUID, SpeedState> states = new ConcurrentHashMap<>();
 
     public SpeedCheck(AnticheatConfig config) {
         this.config = config;
@@ -28,6 +44,13 @@ public final class SpeedCheck implements Check {
     @Override
     public CheckCategory category() {
         return CheckCategory.MOVEMENT;
+    }
+
+    @Override
+    public void removePlayer(UUID playerId) {
+        if (playerId != null) {
+            states.remove(playerId);
+        }
     }
 
     @Override
@@ -55,6 +78,39 @@ public final class SpeedCheck implements Check {
             double ratio = dist / limit;
             double confidence = Math.min(0.99, 0.6 + (ratio - 1.0) * 0.5);
             return CheckResult.flag(confidence, 1.25, String.format("xz=%.3f limit=%.3f", dist, limit));
+        }
+
+        SpeedState state = states.computeIfAbsent(current.playerId(), id -> new SpeedState());
+        synchronized (state) {
+            if (current.onGround()
+                    || previous.onGround()
+                    || current.inLiquid()
+                    || safeEnv.onIce()
+                    || safeEnv.onSlime()
+                    || safeEnv.hasSpeedEffect()
+                    || safeEnv.knockbackGrace()) {
+                state.resetStrafe();
+                state.prevDist = dist;
+                state.hasPrevDist = true;
+                return CheckResult.PASS;
+            }
+
+            if (state.hasPrevDist && dist > 0.36 && (dist - state.prevDist) > 0.09 * safeEnv.tpsToleranceFactor()) {
+                state.airStrafeStreak++;
+                if (state.airStrafeStreak >= 3) {
+                    state.prevDist = dist;
+                    return CheckResult.flag(
+                            0.84,
+                            1.05,
+                            String.format("air_strafe_accel xz=%.3f prev=%.3f streak=%d",
+                                    dist, state.prevDist, state.airStrafeStreak)
+                    );
+                }
+            } else {
+                state.airStrafeStreak = Math.max(0, state.airStrafeStreak - 1);
+            }
+            state.prevDist = dist;
+            state.hasPrevDist = true;
         }
         return CheckResult.PASS;
     }

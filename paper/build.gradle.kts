@@ -18,6 +18,7 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(libs.packetevents.spigot)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

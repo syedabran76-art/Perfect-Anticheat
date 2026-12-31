@@ -26,6 +26,9 @@ public final class MovementPredictor {
         if (env.onIce()) {
             envFactor *= 1.45;
         }
+        if (env.onSlime()) {
+            envFactor *= 1.25;
+        }
         if (env.hasSpeedEffect()) {
             envFactor *= 1.40;
         }

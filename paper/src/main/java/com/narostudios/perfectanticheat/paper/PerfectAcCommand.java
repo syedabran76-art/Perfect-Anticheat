@@ -1,12 +1,17 @@
 package com.narostudios.perfectanticheat.paper;
 
+import com.narostudios.perfectanticheat.api.Check;
+import com.narostudios.perfectanticheat.api.CheckCategory;
+import com.narostudios.perfectanticheat.api.CheckConfig;
 import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.PacketEngine;
 import com.narostudios.perfectanticheat.core.replay.DebugSnapshot;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -14,19 +19,37 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * Administrative command handler for /perfectac.
+ * Administrative command handler for /perfectac (and aliases /pac, /ac).
  */
 public final class PerfectAcCommand implements BasicCommand {
+    private static final List<String> SUBCOMMANDS = List.of(
+            "reload", "alerts", "checks", "kicks", "resetkicks", "profile", "status", "export"
+    );
+
     private final PerfectAnticheatPlugin plugin;
     private final PacketEngine engine;
+    private final AlertManager alertManager;
+    private final PunishmentManager punishmentManager;
 
-    public PerfectAcCommand(PerfectAnticheatPlugin plugin, PacketEngine engine) {
+    public PerfectAcCommand(
+            PerfectAnticheatPlugin plugin,
+            PacketEngine engine,
+            AlertManager alertManager,
+            PunishmentManager punishmentManager
+    ) {
         this.plugin = plugin;
         this.engine = engine;
+        this.alertManager = alertManager;
+        this.punishmentManager = punishmentManager;
     }
 
     @Override
@@ -38,81 +61,322 @@ public final class PerfectAcCommand implements BasicCommand {
     public void execute(CommandSourceStack stack, String[] args) {
         CommandSender sender = stack.getSender();
         if (!sender.hasPermission("perfectanticheat.admin")) {
-            sender.sendMessage("[PerfectAC] Permission denied.");
+            sendPrefixed(sender, "&cPermission denied.");
             return;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
-            sender.sendMessage("[PerfectAC] Active players: " + engine.stateEngine().activePlayerCount()
-                    + " | Checks: " + engine.registeredChecks().size()
-                    + " | Recent alerts: " + engine.violationEngine().recentAlerts().size()
-                    + " | " + plugin.viaStatusSummary());
+            if (!hasPerm(sender, "perfectanticheat.status")) {
+                return;
+            }
+            handleStatus(sender);
             return;
         }
-        if (args[0].equalsIgnoreCase("alerts")) {
+
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "reload" -> {
+                if (!hasPerm(sender, "perfectanticheat.reload")) return;
+                handleReload(sender);
+            }
+            case "alerts" -> {
+                if (!hasPerm(sender, "perfectanticheat.alerts")) return;
+                handleAlerts(sender, args);
+            }
+            case "checks", "check" -> {
+                if (!hasPerm(sender, "perfectanticheat.checks")) return;
+                handleChecks(sender, args);
+            }
+            case "kicks" -> {
+                if (!hasPerm(sender, "perfectanticheat.kicks")) return;
+                handleKicks(sender, args);
+            }
+            case "resetkicks" -> {
+                if (!hasPerm(sender, "perfectanticheat.resetkicks")) return;
+                handleResetKicks(sender, args);
+            }
+            case "profile" -> {
+                if (!hasPerm(sender, "perfectanticheat.profile")) return;
+                handleProfile(sender, args);
+            }
+            case "export" -> {
+                if (!hasPerm(sender, "perfectanticheat.export")) return;
+                handleExport(sender, args);
+            }
+            default -> sendUsage(sender);
+        }
+    }
+
+    @Override
+    public Collection<String> suggest(CommandSourceStack stack, String[] args) {
+        CommandSender sender = stack.getSender();
+        if (!sender.hasPermission("perfectanticheat.admin")) {
+            return List.of();
+        }
+        if (args.length <= 1) {
+            String prefix = args.length == 1 ? args[0].toLowerCase(Locale.ROOT) : "";
+            return SUBCOMMANDS.stream().filter(s -> s.startsWith(prefix)).toList();
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2) {
+            String prefix = args[1].toLowerCase(Locale.ROOT);
+            if ("checks".equals(sub) || "check".equals(sub)) {
+                return engine.registeredChecks().stream()
+                        .map(Check::name)
+                        .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(prefix))
+                        .toList();
+            }
+            if ("kicks".equals(sub) || "resetkicks".equals(sub) || "profile".equals(sub) || "export".equals(sub)) {
+                return Bukkit.getOnlinePlayers().stream()
+                        .map(Player::getName)
+                        .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(prefix))
+                        .toList();
+            }
+            if ("alerts".equals(sub)) {
+                return List.of("recent").stream().filter(s -> s.startsWith(prefix)).toList();
+            }
+        }
+        if (args.length == 3 && ("checks".equals(sub) || "check".equals(sub))) {
+            String prefix = args[2].toLowerCase(Locale.ROOT);
+            return List.of("on", "off").stream().filter(s -> s.startsWith(prefix)).toList();
+        }
+        return List.of();
+    }
+
+    private void handleStatus(CommandSender sender) {
+        PaperConfig cfg = plugin.paperConfig();
+        double tps = 20.0;
+        try {
+            double[] serverTps = Bukkit.getTPS();
+            if (serverTps != null && serverTps.length > 0 && Double.isFinite(serverTps[0])) {
+                tps = Math.min(20.0, Math.max(0.0, serverTps[0]));
+            }
+        } catch (Throwable ignored) {
+        }
+        sendPrefixed(sender, String.format(
+                Locale.ROOT,
+                "&fPlayers: &b%d &8| &fChecks: &b%d &8| &fAlerts: &b%d &8| &fTPS: &b%.1f &8| &fPunish: &b%s &8(&7%d kicks&8) &8| &7%s",
+                engine.stateEngine().activePlayerCount(),
+                engine.registeredChecks().size(),
+                engine.violationEngine().recentAlerts().size(),
+                tps,
+                cfg.punishmentsEnabled() ? "ON" : "OFF",
+                cfg.kicksBeforeBan(),
+                plugin.viaStatusSummary()
+        ));
+    }
+
+    private void handleReload(CommandSender sender) {
+        try {
+            plugin.reloadPluginConfig();
+            sendPrefixed(sender, "&aConfiguration reloaded and validated successfully.");
+        } catch (IllegalArgumentException ex) {
+            sendPrefixed(sender, "&cReload rejected (invalid config.yml): &f" + ex.getMessage());
+        } catch (Exception ex) {
+            sendPrefixed(sender, "&cReload failed: &f" + ex.getMessage());
+        }
+    }
+
+    private void handleAlerts(CommandSender sender, String[] args) {
+        if ((args.length >= 2 && args[1].equalsIgnoreCase("recent")) || !(sender instanceof Player player)) {
             List<ViolationEvent> recent = engine.violationEngine().recentAlerts();
             if (recent.isEmpty()) {
-                sender.sendMessage("[PerfectAC] No alerts recorded.");
+                sendPrefixed(sender, "&7No alerts recorded.");
                 return;
             }
             int start = Math.max(0, recent.size() - 5);
             for (int i = start; i < recent.size(); i++) {
                 ViolationEvent v = recent.get(i);
-                sender.sendMessage(String.format("[PerfectAC] %s | %s | VL=%.2f | conf=%.2f | %s",
-                        v.playerName(), v.checkName(), v.totalViolationLevel(), v.confidence(), v.evidence()));
+                sendPrefixed(sender, String.format(
+                        Locale.ROOT,
+                        "&f%s &8| &b%s%s &8| &eVL=%.2f &8| &7conf=%.2f &8| &7%s",
+                        v.playerName(),
+                        v.checkName(),
+                        v.experimental() ? " [EXP]" : "",
+                        v.totalViolationLevel(),
+                        v.confidence(),
+                        v.evidence()
+                ));
             }
             return;
         }
-        if (args[0].equalsIgnoreCase("profile") && args.length >= 2) {
-            Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                sender.sendMessage("[PerfectAC] Player not online: " + args[1]);
-                return;
+        boolean enabled = alertManager.toggleAlerts(player.getUniqueId());
+        sendPrefixed(sender, "&7Live staff alerts " + (enabled ? "&aENABLED" : "&cDISABLED") + "&7.");
+    }
+
+    private void handleChecks(CommandSender sender, String[] args) {
+        if (args.length == 1) {
+            PaperConfig cfg = plugin.paperConfig();
+            Map<CheckCategory, List<Check>> grouped = new EnumMap<>(CheckCategory.class);
+            for (Check check : engine.registeredChecks()) {
+                grouped.computeIfAbsent(check.category(), k -> new ArrayList<>()).add(check);
             }
-            PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
-            int protocol = plugin.environmentSampler() != null
-                    ? plugin.environmentSampler().clientProtocolVersion(target.getUniqueId())
-                    : -1;
-            sender.sendMessage(String.format("[PerfectAC] %s | Protocol=%d | RTT=%.1fms (jitter=%.1fms) | AirTicks=%d | CPS=%d",
-                    snap.playerName(), protocol, snap.estimatedRttMs(), snap.jitterMs(), snap.airTicks(), snap.recentClicksPerSecond()));
-            for (Map.Entry<String, Double> e : snap.checkViolationLevels().entrySet()) {
-                sender.sendMessage("  - " + e.getKey() + ": VL=" + String.format("%.2f", e.getValue()));
+            sendPrefixed(sender, "&bRegistered Checks:");
+            for (Map.Entry<CheckCategory, List<Check>> entry : grouped.entrySet()) {
+                sender.sendMessage(PaperConfig.deserializeLegacy("&8- &b" + entry.getKey().name() + ":", null));
+                for (Check check : entry.getValue()) {
+                    CheckConfig cc = engine.config().checkConfig(check.name());
+                    boolean exp = check.isExperimental() || cc.experimental();
+                    String line = String.format(
+                            Locale.ROOT,
+                            "  &7%s &8[%s&8] &7max-vl=%.1f punish=%s%s",
+                            check.name(),
+                            cc.enabled() ? "&aENABLED" : "&cDISABLED",
+                            cc.maxVl(),
+                            cfg.punishMode(check.name()),
+                            exp ? " &e[EXP]" : ""
+                    );
+                    sender.sendMessage(PaperConfig.deserializeLegacy(line, null));
+                }
             }
             return;
         }
-        if (args[0].equalsIgnoreCase("check") && args.length >= 3) {
+        if (args.length >= 3) {
             String checkName = args[1];
             boolean enable = args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("true");
             engine.updateConfig(engine.config().withCheckEnabled(checkName, enable));
-            sender.sendMessage("[PerfectAC] Check " + checkName + " -> " + (enable ? "ENABLED" : "DISABLED"));
+            sendPrefixed(sender, "&7Check &b" + checkName + " &7-> " + (enable ? "&aENABLED" : "&cDISABLED"));
             return;
         }
-        if (args[0].equalsIgnoreCase("export") && args.length >= 2) {
-            Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                sender.sendMessage("[PerfectAC] Player not online: " + args[1]);
+        sendPrefixed(sender, "&7Usage: &f/perfectac checks [checkId] [on|off]");
+    }
+
+    private void handleKicks(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sendPrefixed(sender, "&7Usage: &f/perfectac kicks <player>");
+            return;
+        }
+        TargetRef target = resolveTarget(args[1]);
+        if (target == null) {
+            sendPrefixed(sender, "&cUnknown player: &f" + args[1]);
+            return;
+        }
+        PunishmentManager.KickRecord rec = punishmentManager.getKickRecord(target.uuid());
+        int kicks = rec != null ? rec.kicks() : 0;
+        int maxKicks = plugin.paperConfig().kicksBeforeBan();
+        String details = rec != null
+                ? " &8(&7Last: &b" + rec.lastCheck() + " &7at " + rec.lastTimestamp() + "&8)"
+                : "";
+        sendPrefixed(sender, String.format(
+                Locale.ROOT,
+                "&f%s &7kicks: &e%d&7/%d%s",
+                target.name(),
+                kicks,
+                maxKicks,
+                details
+        ));
+    }
+
+    private void handleResetKicks(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sendPrefixed(sender, "&7Usage: &f/perfectac resetkicks <player>");
+            return;
+        }
+        TargetRef target = resolveTarget(args[1]);
+        if (target == null) {
+            sendPrefixed(sender, "&cUnknown player: &f" + args[1]);
+            return;
+        }
+        punishmentManager.resetKicks(target.uuid());
+        plugin.getLogger().info("[PerfectAC] " + sender.getName() + " reset kick count for " + target.name() + " (" + target.uuid() + ")");
+        sendPrefixed(sender, "&aReset kick count to 0 for &f" + target.name() + "&a.");
+    }
+
+    private void handleProfile(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sendPrefixed(sender, "&7Usage: &f/perfectac profile <player>");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        if (target == null) {
+            sendPrefixed(sender, "&cPlayer not online: &f" + args[1]);
+            return;
+        }
+        PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
+        int protocol = plugin.environmentSampler() != null
+                ? plugin.environmentSampler().clientProtocolVersion(target.getUniqueId())
+                : -1;
+        int kicks = punishmentManager.getKicks(target.getUniqueId());
+        sendPrefixed(sender, String.format(
+                Locale.ROOT,
+                "&f%s &8| &7Proto=&b%d &8| &7RTT=&b%.1fms &8(&7jitter=%.1fms&8) | &7AirTicks=&b%d &8| &7CPS=&b%d &8| &7Kicks=&e%d",
+                snap.playerName(), protocol, snap.estimatedRttMs(), snap.jitterMs(),
+                snap.airTicks(), snap.recentClicksPerSecond(), kicks
+        ));
+        for (Map.Entry<String, Double> e : snap.checkViolationLevels().entrySet()) {
+            sender.sendMessage(PaperConfig.deserializeLegacy(
+                    String.format(Locale.ROOT, "  &8- &b%s&7: VL=&e%.2f", e.getKey(), e.getValue()),
+                    null
+            ));
+        }
+    }
+
+    private void handleExport(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sendPrefixed(sender, "&7Usage: &f/perfectac export <player>");
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        if (target == null) {
+            sendPrefixed(sender, "&cPlayer not online: &f" + args[1]);
+            return;
+        }
+        PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
+        List<ViolationEvent> playerAlerts = engine.violationEngine().recentAlerts().stream()
+                .filter(a -> a.playerId().equals(target.getUniqueId()))
+                .toList();
+        String json = DebugSnapshot.toJson(snap, playerAlerts);
+        try {
+            Path exportsDir = plugin.getDataFolder().toPath().resolve("exports").normalize();
+            Files.createDirectories(exportsDir);
+            String safeName = target.getUniqueId() + ".json";
+            Path out = exportsDir.resolve(safeName).normalize();
+            if (!out.startsWith(exportsDir)) {
+                sendPrefixed(sender, "&cInvalid export path.");
                 return;
             }
-            PlayerProfileSnapshot snap = engine.profileSnapshot(target.getUniqueId(), target.getName());
-            List<ViolationEvent> playerAlerts = engine.violationEngine().recentAlerts().stream()
-                    .filter(a -> a.playerId().equals(target.getUniqueId()))
-                    .toList();
-            String json = DebugSnapshot.toJson(snap, playerAlerts);
-            try {
-                Path exportsDir = plugin.getDataFolder().toPath().resolve("exports").normalize();
-                Files.createDirectories(exportsDir);
-                String safeName = target.getUniqueId() + ".json";
-                Path out = exportsDir.resolve(safeName).normalize();
-                if (!out.startsWith(exportsDir)) {
-                    sender.sendMessage("[PerfectAC] Invalid export path.");
-                    return;
-                }
-                Files.writeString(out, json, StandardCharsets.UTF_8);
-                sender.sendMessage("[PerfectAC] Exported snapshot to " + out.getFileName());
-            } catch (IOException ex) {
-                sender.sendMessage("[PerfectAC] Export failed: " + ex.getMessage());
-            }
-            return;
+            Files.writeString(out, json, StandardCharsets.UTF_8);
+            sendPrefixed(sender, "&aExported snapshot to &f" + out.getFileName());
+        } catch (IOException ex) {
+            sendPrefixed(sender, "&cExport failed: &f" + ex.getMessage());
         }
-        sender.sendMessage("[PerfectAC] Usage: /perfectac <status|alerts|profile <player>|check <name> <on|off>|export <player>>");
+    }
+
+    private boolean hasPerm(CommandSender sender, String node) {
+        if (sender.hasPermission(node) || sender.hasPermission("perfectanticheat.admin")) {
+            return true;
+        }
+        sendPrefixed(sender, "&cMissing permission: &f" + node);
+        return false;
+    }
+
+    private void sendUsage(CommandSender sender) {
+        sendPrefixed(sender, "&7Usage: &f/perfectac <reload|alerts|checks|kicks|resetkicks|profile|status|export>");
+    }
+
+    private void sendPrefixed(CommandSender sender, String message) {
+        String prefix = plugin.paperConfig() != null ? plugin.paperConfig().prefix() : "&8[&bPerfectAC&8]&r ";
+        Component comp = PaperConfig.deserializeLegacy(prefix + message, null);
+        sender.sendMessage(comp);
+    }
+
+    private record TargetRef(UUID uuid, String name) {
+    }
+
+    private static TargetRef resolveTarget(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return new TargetRef(online.getUniqueId(), online.getName());
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
+        if (cached != null) {
+            String resolvedName = cached.getName() != null ? cached.getName() : name;
+            return new TargetRef(cached.getUniqueId(), resolvedName);
+        }
+        try {
+            UUID uuid = UUID.fromString(name);
+            return new TargetRef(uuid, name);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 }

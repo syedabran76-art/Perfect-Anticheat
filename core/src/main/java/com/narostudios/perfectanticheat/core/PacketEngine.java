@@ -9,6 +9,8 @@ import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.checks.combat.AutoClickerCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.CombatCheck;
+import com.narostudios.perfectanticheat.core.checks.combat.CriticalsCheck;
+import com.narostudios.perfectanticheat.core.checks.combat.VelocityCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.FlyCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.NoFallAndJesusCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.SpeedCheck;
@@ -52,6 +54,8 @@ public final class PacketEngine {
                 new NoFallAndJesusCheck(),
                 new CombatCheck(cfg),
                 new AutoClickerCheck(cfg),
+                new VelocityCheck(),
+                new CriticalsCheck(),
                 new PlayerActionCheck()
         );
     }
@@ -75,6 +79,17 @@ public final class PacketEngine {
             if (frame.type() == PacketType.KEEP_ALIVE_ACK || frame.type() == PacketType.PING_ACK) {
                 state.completePendingPing(frame.sequenceId(), frame.timestampNanos());
                 state.recordNonMovementFrame(frame);
+                return List.of();
+            }
+
+            if (frame.type() == PacketType.SERVER_VELOCITY) {
+                EnvironmentContext safeEnv = env == null ? EnvironmentContext.NORMAL : env;
+                double rtt = state.latency().estimatedRttMs();
+                for (Check check : checks) {
+                    if (check instanceof VelocityCheck && activeConfig.isCheckEnabled(check.name())) {
+                        check.evaluate(frame, state.lastMovementFrame(), rtt, safeEnv);
+                    }
+                }
                 return List.of();
             }
 
@@ -131,6 +146,7 @@ public final class PacketEngine {
 
     public synchronized void updateConfig(AnticheatConfig newConfig) {
         this.config = Objects.requireNonNull(newConfig, "newConfig");
+        this.violationEngine.updateConfig(newConfig);
         this.checks = buildChecks(newConfig);
     }
 

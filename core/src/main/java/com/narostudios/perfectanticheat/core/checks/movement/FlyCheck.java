@@ -67,6 +67,7 @@ public final class FlyCheck implements Check {
                     || current.inLiquid()
                     || current.gliding()
                     || safeEnv.onClimbable()
+                    || safeEnv.onSlime()
                     || safeEnv.hasJumpBoost()
                     || safeEnv.knockbackGrace()) {
                 state.reset();
@@ -75,6 +76,12 @@ public final class FlyCheck implements Check {
 
             double dy = predictor.verticalDelta(current, previous);
             double latencyMargin = Math.min(estimatedRttMs, 350.0) * 0.0005;
+
+            if (previous.onGround() && dy > MovementPredictor.JUMP_VELOCITY + 0.18 + latencyMargin) {
+                state.prevDy = dy;
+                state.hasPrevDy = true;
+                return CheckResult.flag(0.89, 1.3, String.format("high_jump_dy=%.3f", dy));
+            }
 
             if (!previous.onGround()) {
                 if (dy > MovementPredictor.JUMP_VELOCITY + 0.12 + latencyMargin) {

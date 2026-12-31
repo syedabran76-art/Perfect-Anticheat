@@ -410,4 +410,260 @@ class PacketEngineTest {
         assertEquals(0, falsePositives, "Pre-1.21 ViaBackwards client within +0.04 b/t translation grace should produce 0 false positives");
         assertEquals(0.0, engine.violationEngine().currentVl(player, "Movement.Speed"));
     }
+
+    @Test
+    void velocityCheckDetectsAntiKbAndRespectsLegitimateKnockback() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        UUID legit = UUID.randomUUID();
+        long t = 50_000_000L;
+        long seq = 1L;
+        engine.process("LegitKb", new PacketFrame(legit, PacketType.POSITION, t, 0, 64, 0, 0f, 0f, true, false, false, 0, seq++));
+        t += 50_000_000L;
+        engine.process("LegitKb", new PacketFrame(legit, PacketType.SERVER_VELOCITY, t, 0.45, 0.36, 0.0, 0f, 0f, false, false, false, 0, seq++));
+        for (int i = 1; i <= 5; i++) {
+            t += 50_000_000L;
+            engine.process("LegitKb", new PacketFrame(legit, PacketType.POSITION, t, i * 0.40, 64.0 + i * 0.25, 0, 0f, 0f, false, false, false, 0, seq++));
+        }
+        assertEquals(0.0, engine.violationEngine().currentVl(legit, "Combat.Velocity"));
+
+        UUID antiKb = UUID.randomUUID();
+        long kt = 50_000_000L;
+        long kseq = 1L;
+        engine.process("AntiKb", new PacketFrame(antiKb, PacketType.POSITION, kt, 0, 64, 0, 0f, 0f, true, false, false, 0, kseq++));
+        for (int kb = 0; kb < 2; kb++) {
+            kt += 50_000_000L;
+            engine.process("AntiKb", new PacketFrame(antiKb, PacketType.SERVER_VELOCITY, kt, 0.50, 0.38, 0.0, 0f, 0f, false, false, false, 0, kseq++));
+            for (int i = 0; i < 5; i++) {
+                kt += 50_000_000L;
+                engine.process("AntiKb", new PacketFrame(antiKb, PacketType.POSITION, kt, 0.0, 64.0, 0.0, 0f, 0f, true, false, false, 0, kseq++));
+            }
+        }
+        assertTrue(engine.violationEngine().currentVl(antiKb, "Combat.Velocity") > 0.0,
+                "Repeatedly ignoring SERVER_VELOCITY should flag Combat.Velocity");
+    }
+
+    @Test
+    void criticalsCheckDetectsMicroHopAndAllowsLegitimateJumpCrit() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        UUID legit = UUID.randomUUID();
+        long t = 50_000_000L;
+        long seq = 1L;
+        engine.process("LegitCrit", new PacketFrame(legit, PacketType.POSITION, t, 0, 64.0, 0, 0f, 0f, true, false, false, 0, seq++));
+        t += 50_000_000L;
+        engine.process("LegitCrit", new PacketFrame(legit, PacketType.POSITION, t, 0, 64.42, 0, 0f, 0f, false, false, false, 0, seq++));
+        t += 50_000_000L;
+        engine.process("LegitCrit", new PacketFrame(legit, PacketType.POSITION, t, 0, 64.34, 0, 0f, 0f, false, false, false, 0, seq++));
+        t += 10_000_000L;
+        engine.process("LegitCrit", new PacketFrame(legit, PacketType.ATTACK_ENTITY, t, 0, 64.34, 0, 0f, 0f, false, false, false, 2.5, seq++));
+        assertEquals(0.0, engine.violationEngine().currentVl(legit, "Combat.Criticals"));
+
+        UUID hacker = UUID.randomUUID();
+        long ht = 50_000_000L;
+        long hseq = 1L;
+        for (int i = 0; i < 2; i++) {
+            ht += 50_000_000L;
+            engine.process("CritHacker", new PacketFrame(hacker, PacketType.POSITION, ht, 0, 64.0, 0, 0f, 0f, true, false, false, 0, hseq++));
+            ht += 50_000_000L;
+            engine.process("CritHacker", new PacketFrame(hacker, PacketType.POSITION, ht, 0, 64.0625, 0, 0f, 0f, false, false, false, 0, hseq++));
+            ht += 50_000_000L;
+            engine.process("CritHacker", new PacketFrame(hacker, PacketType.POSITION, ht, 0, 64.01, 0, 0f, 0f, false, false, false, 0, hseq++));
+            ht += 10_000_000L;
+            engine.process("CritHacker", new PacketFrame(hacker, PacketType.ATTACK_ENTITY, ht, 0, 64.01, 0, 0f, 0f, false, false, false, 2.5, hseq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(hacker, "Combat.Criticals") > 0.0,
+                "Repeated micro-hop packet criticals should flag Combat.Criticals");
+    }
+
+    @Test
+    void fastPlaceFastBreakScaffoldAndRoboticAutoClickerFlag() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        UUID fastPlacer = UUID.randomUUID();
+        long t = 50_000_000L;
+        long seq = 1L;
+        engine.process("FastPlacer", new PacketFrame(fastPlacer, PacketType.POSITION, t, 0, 64, 0, 0f, 0f, true, false, false, 0, seq++));
+        for (int i = 0; i < 6; i++) {
+            t += 15_000_000L;
+            engine.process("FastPlacer", new PacketFrame(fastPlacer, PacketType.BLOCK_PLACE, t, 0, 64, 0, 0f, 0f, true, false, false, 0, seq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(fastPlacer, "PlayerAction.ScaffoldAndInventory") > 0.0);
+
+        UUID fastBreaker = UUID.randomUUID();
+        long dt = 50_000_000L;
+        long dseq = 1L;
+        engine.process("FastBreaker", new PacketFrame(fastBreaker, PacketType.POSITION, dt, 0, 64, 0, 0f, 0f, true, false, false, 0, dseq++));
+        for (int i = 0; i < 6; i++) {
+            dt += 15_000_000L;
+            engine.process("FastBreaker", new PacketFrame(fastBreaker, PacketType.BLOCK_DIG, dt, 0, 64, 0, 0f, 0f, true, false, false, 0, dseq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(fastBreaker, "PlayerAction.ScaffoldAndInventory") > 0.0);
+
+        UUID robot = UUID.randomUUID();
+        long rt = 50_000_000L;
+        for (int i = 1; i <= 12; i++) {
+            rt += 75_000_000L;
+            engine.process("RobotClicker", new PacketFrame(robot, PacketType.ATTACK_ENTITY, rt, 0, 64, 0, 0f, 0f, true, false, false, 2.5, i));
+        }
+        assertTrue(engine.violationEngine().currentVl(robot, "Combat.AutoClicker") > 0.0,
+                "Constant 75ms click cadence (stddev=0) should flag Combat.AutoClicker");
+    }
+
+    @Test
+    void slimeBounceDoesNotFalseFlagAndPerCheckConfigControlsSetbackAndPunishment() {
+        Properties props = new Properties();
+        props.setProperty("alertThreshold", "1.0");
+        props.setProperty("checks.Combat.Velocity.enabled", "true");
+        props.setProperty("checks.Combat.Velocity.experimental", "true");
+        props.setProperty("checks.Combat.Velocity.setback", "true");
+        props.setProperty("checks.Combat.Velocity.maxVl", "2.0");
+        props.setProperty("checks.Movement.Speed.enabled", "true");
+        props.setProperty("checks.Movement.Speed.experimental", "false");
+        props.setProperty("checks.Movement.Speed.setback", "true");
+        props.setProperty("checks.Movement.Speed.maxVl", "2.0");
+
+        AnticheatConfig cfg = AnticheatConfig.fromProperties(props);
+        PacketEngine engine = new PacketEngine(cfg);
+
+        UUID slimePlayer = UUID.randomUUID();
+        EnvironmentContext slimeEnv = new EnvironmentContext(false, true, false, false, false, false, 20.0);
+        engine.process("SlimeBouncer", new PacketFrame(slimePlayer, PacketType.POSITION, 50_000_000L, 0, 64.0, 0, 0f, 0f, true, false, false, 0, 1L), slimeEnv);
+        List<ViolationEvent> slimeAlerts = engine.process("SlimeBouncer", new PacketFrame(slimePlayer, PacketType.POSITION, 100_000_000L, 0, 64.60, 0, 0f, 0f, false, false, false, 0, 2L), slimeEnv);
+        assertTrue(slimeAlerts.isEmpty(), "Legitimate slime bounce should not false flag FlyCheck");
+
+        UUID speeder = UUID.randomUUID();
+        List<ViolationEvent> speedEvents = new ArrayList<>();
+        for (int tick = 1; tick <= 4; tick++) {
+            speedEvents.addAll(engine.process("Speeder", new PacketFrame(
+                    speeder, PacketType.POSITION, tick * 50_000_000L,
+                    tick * 4.5, 64.0, 0.0, 0f, 0f, true, false, false, 0, tick
+            )));
+        }
+        assertFalse(speedEvents.isEmpty());
+        ViolationEvent last = speedEvents.get(speedEvents.size() - 1);
+        assertTrue(last.shouldSetback());
+        assertTrue(last.shouldPunish());
+        assertEquals(2.0, last.maxVl(), 1e-6);
+
+        UUID expPlayer = UUID.randomUUID();
+        long t = 50_000_000L;
+        long seq = 1L;
+        List<ViolationEvent> velEvents = new ArrayList<>();
+        engine.process("ExpVel", new PacketFrame(expPlayer, PacketType.POSITION, t, 0, 64, 0, 0f, 0f, true, false, false, 0, seq++));
+        for (int kb = 0; kb < 3; kb++) {
+            t += 50_000_000L;
+            velEvents.addAll(engine.process("ExpVel", new PacketFrame(expPlayer, PacketType.SERVER_VELOCITY, t, 0.50, 0.38, 0.0, 0f, 0f, false, false, false, 0, seq++)));
+            for (int i = 0; i < 5; i++) {
+                t += 50_000_000L;
+                velEvents.addAll(engine.process("ExpVel", new PacketFrame(expPlayer, PacketType.POSITION, t, 0.0, 64.0, 0.0, 0f, 0f, true, false, false, 0, seq++)));
+            }
+        }
+        assertFalse(velEvents.isEmpty());
+        ViolationEvent expLast = velEvents.get(velEvents.size() - 1);
+        assertTrue(expLast.experimental());
+        assertFalse(expLast.shouldSetback(), "Experimental check must suppress setbacks");
+        assertFalse(expLast.shouldPunish(), "Experimental check must suppress punishments");
+    }
+
+    @Test
+    void isolatedLegitimateMechanicsAndHighLatencyLowTpsSlimeDoNotFalseFlag() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        // 1. Ice only (sprint-jump on packed/blue ice)
+        UUID icePlayer = UUID.randomUUID();
+        EnvironmentContext iceEnv = new EnvironmentContext(true, false, false, false, false, false, 20.0);
+        int iceFp = 0;
+        for (int t = 1; t <= 20; t++) {
+            iceFp += engine.process("IceOnly", new PacketFrame(
+                    icePlayer, PacketType.POSITION, t * 50_000_000L,
+                    t * 1.15, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, t
+            ), iceEnv).size();
+        }
+        assertEquals(0, iceFp, "Isolated onIce movement must produce 0 false positives");
+
+        // 2. Speed potion only (Speed II sprint)
+        UUID speedPotPlayer = UUID.randomUUID();
+        EnvironmentContext speedEnv = new EnvironmentContext(false, false, false, true, false, false, 20.0);
+        int speedFp = 0;
+        for (int t = 1; t <= 20; t++) {
+            speedFp += engine.process("SpeedPotOnly", new PacketFrame(
+                    speedPotPlayer, PacketType.POSITION, t * 50_000_000L,
+                    t * 0.85, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, t
+            ), speedEnv).size();
+        }
+        assertEquals(0, speedFp, "Isolated hasSpeedEffect movement must produce 0 false positives");
+
+        // 3. Knockback grace only
+        UUID kbPlayer = UUID.randomUUID();
+        EnvironmentContext kbEnv = new EnvironmentContext(false, false, false, false, false, true, 20.0);
+        int kbFp = 0;
+        for (int t = 1; t <= 10; t++) {
+            kbFp += engine.process("KbGraceOnly", new PacketFrame(
+                    kbPlayer, PacketType.POSITION, t * 50_000_000L,
+                    t * 1.10, 64.0, 0.0, 0f, 0f, false, false, false, 0.0, t
+            ), kbEnv).size();
+        }
+        assertEquals(0, kbFp, "Isolated knockbackGrace movement must produce 0 false positives");
+
+        // 4. Jump Boost only (higher initial jump dy without triggering Fly)
+        UUID jumpPlayer = UUID.randomUUID();
+        EnvironmentContext jumpEnv = new EnvironmentContext(false, false, false, false, true, false, 20.0);
+        int jumpFp = 0;
+        double[] jumpYs = {64.0, 64.62, 65.14, 65.56, 65.88, 66.08, 66.16, 66.12, 65.96, 65.68, 65.28, 64.76, 64.12, 64.0};
+        for (int i = 0; i < jumpYs.length; i++) {
+            boolean onGround = (i == 0 || i == jumpYs.length - 1);
+            jumpFp += engine.process("JumpBoostOnly", new PacketFrame(
+                    jumpPlayer, PacketType.POSITION, (i + 1L) * 50_000_000L,
+                    0.0, jumpYs[i], 0.0, 0f, 0f, onGround, false, false, 0.0, i + 1L
+            ), jumpEnv).size();
+        }
+        assertEquals(0, jumpFp, "Isolated hasJumpBoost jump arc must produce 0 false positives");
+
+        // 5. High latency (280ms) + Low TPS (16.5) + Slime bounce
+        UUID lagSlimePlayer = UUID.randomUUID();
+        var lagState = engine.stateEngine().getOrCreate(lagSlimePlayer);
+        lagState.registerPendingPing(1L, 0L);
+        engine.process("LagSlime", new PacketFrame(lagSlimePlayer, PacketType.KEEP_ALIVE_ACK, 280_000_000L, 0, 0, 0, 0f, 0f, true, false, false, 0, 1L));
+        EnvironmentContext lagSlimeEnv = new EnvironmentContext(false, true, false, false, false, false, 16.5);
+        int lagSlimeFp = 0;
+        lagSlimeFp += engine.process("LagSlime", new PacketFrame(
+                lagSlimePlayer, PacketType.POSITION, 300_000_000L,
+                0.0, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, 2L
+        ), lagSlimeEnv).size();
+        lagSlimeFp += engine.process("LagSlime", new PacketFrame(
+                lagSlimePlayer, PacketType.POSITION, 350_000_000L,
+                0.0, 64.65, 0.0, 0f, 0f, false, false, false, 0.0, 3L
+        ), lagSlimeEnv).size();
+        assertEquals(0, lagSlimeFp, "Slime bounce under 280ms RTT / 16.5 TPS must produce 0 false positives");
+    }
+
+    @Test
+    void controlledReachAndTimerViolationsEmitViolationEvents() {
+        Properties props = new Properties();
+        props.setProperty("alertThreshold", "1.5");
+        PacketEngine engine = new PacketEngine(AnticheatConfig.fromProperties(props));
+
+        UUID reacher = UUID.randomUUID();
+        List<ViolationEvent> reachEvents = new ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            reachEvents.addAll(engine.process("ReachClient", new PacketFrame(
+                    reacher, PacketType.ATTACK_ENTITY, i * 150_000_000L,
+                    0.0, 64.0, 0.0, 0f, 0f, true, false, false, 3.85, i
+            )));
+        }
+        assertFalse(reachEvents.isEmpty(), "Sustained 3.85-block reach should emit ViolationEvent");
+        assertTrue(reachEvents.stream().anyMatch(e -> "Combat.ReachAndAura".equals(e.checkName())));
+
+        UUID timerPlayer = UUID.randomUUID();
+        List<ViolationEvent> timerEvents = new ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            timerEvents.addAll(engine.process("TimerBurst", new PacketFrame(
+                    timerPlayer, PacketType.POSITION, i * 2_000_000L,
+                    i * 0.2, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, i
+            )));
+        }
+        assertFalse(timerEvents.isEmpty(), "Sustained 2ms packet cadence (<5ms) should emit ViolationEvent");
+        assertTrue(timerEvents.stream().anyMatch(e -> "Network.TimingAnomaly".equals(e.checkName())));
+    }
 }

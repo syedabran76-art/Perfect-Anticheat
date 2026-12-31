@@ -14,13 +14,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Evaluates Reach, KillAura rotation snaps, and AimAssist synthetic rotation anomalies with RTT compensation.
+ * Evaluates Reach, KillAura rotation snaps/oscillation, and AimAssist synthetic rotation anomalies
+ * with RTT, TPS, and ViaVersion 1.8 hitbox compensation.
  */
 public final class CombatCheck implements Check {
     private static final class CombatState {
         boolean hasPrevDyaw;
         float prevDyaw;
+        float prevAttackSignedYaw;
+        boolean hasPrevAttackYaw;
         int constantRotStreak;
+        int zeroPitchTrackStreak;
+        int borderlineReachBuffer;
     }
 
     private final AnticheatConfig config;
@@ -60,16 +65,50 @@ public final class CombatCheck implements Check {
         }
 
         EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+        CombatState state = states.computeIfAbsent(current.playerId(), id -> new CombatState());
 
         if (current.type() == PacketType.ATTACK_ENTITY) {
+            double dist = current.targetDistance();
+            if (!Double.isFinite(dist) || dist < 0.0) {
+                return CheckResult.flag(0.95, 1.5, String.format("invalid_target_distance=%.3f", dist));
+            }
             double rttGrace = Math.min(estimatedRttMs, config.maxLatencyCompensationMs()) * 0.0012;
             double legacyHitboxGrace = safeEnv.isLegacy18Client() ? 0.10 : 0.0;
-            double maxReach = config.maxReachBlocks() + rttGrace + legacyHitboxGrace;
-            if (current.targetDistance() > maxReach) {
-                return CheckResult.flag(0.90, 1.5, String.format("reach=%.3f max=%.3f", current.targetDistance(), maxReach));
+            double tpsGrace = safeEnv.serverTps() < 18.0 ? (18.0 - safeEnv.serverTps()) * 0.02 : 0.0;
+            double maxReach = config.maxReachBlocks() + rttGrace + legacyHitboxGrace + tpsGrace;
+
+            if (dist > maxReach + 0.25) {
+                return CheckResult.flag(0.92, 1.5, String.format("reach=%.3f max=%.3f", dist, maxReach));
             }
-            if (previous != null && analyzer.yawDelta(current, previous) > 135.0f && current.targetDistance() > 2.2) {
-                return CheckResult.flag(0.75, 0.9, String.format("killaura_snap_yaw=%.1f", analyzer.yawDelta(current, previous)));
+            synchronized (state) {
+                if (dist > maxReach) {
+                    state.borderlineReachBuffer++;
+                    if (state.borderlineReachBuffer >= 2) {
+                        return CheckResult.flag(0.84, 1.15, String.format("borderline_reach=%.3f max=%.3f streak=%d",
+                                dist, maxReach, state.borderlineReachBuffer));
+                    }
+                } else {
+                    state.borderlineReachBuffer = Math.max(0, state.borderlineReachBuffer - 1);
+                }
+
+                if (previous != null) {
+                    float signedYaw = analyzer.signedYawDelta(current, previous);
+                    float absYaw = Math.abs(signedYaw);
+                    if (absYaw > 135.0f && dist > 2.2) {
+                        state.prevAttackSignedYaw = signedYaw;
+                        state.hasPrevAttackYaw = true;
+                        return CheckResult.flag(0.75, 0.9, String.format("killaura_snap_yaw=%.1f", absYaw));
+                    }
+                    if (state.hasPrevAttackYaw
+                            && Math.abs(state.prevAttackSignedYaw) > 90.0f
+                            && absYaw > 90.0f
+                            && Math.signum(signedYaw) != Math.signum(state.prevAttackSignedYaw)) {
+                        state.prevAttackSignedYaw = signedYaw;
+                        return CheckResult.flag(0.83, 1.1, String.format("killaura_snap_oscillation=%.1f", absYaw));
+                    }
+                    state.prevAttackSignedYaw = signedYaw;
+                    state.hasPrevAttackYaw = true;
+                }
             }
         }
 
@@ -79,7 +118,6 @@ public final class CombatCheck implements Check {
             float dyaw = analyzer.yawDelta(current, previous);
             float dpitch = analyzer.pitchDelta(current, previous);
             if (dyaw > 0.0f) {
-                CombatState state = states.computeIfAbsent(current.playerId(), id -> new CombatState());
                 synchronized (state) {
                     if (state.hasPrevDyaw && analyzer.isSyntheticConstantRotation(dyaw, dpitch, state.prevDyaw)) {
                         state.constantRotStreak++;
@@ -94,6 +132,22 @@ public final class CombatCheck implements Check {
                     } else {
                         state.constantRotStreak = 0;
                     }
+
+                    if (analyzer.isZeroPitchTrack(dyaw, dpitch, current.pitch())) {
+                        state.zeroPitchTrackStreak++;
+                        if (state.zeroPitchTrackStreak >= 4) {
+                            state.prevDyaw = dyaw;
+                            state.hasPrevDyaw = true;
+                            return CheckResult.flag(
+                                    0.82,
+                                    1.0,
+                                    String.format("aimassist_pitch_lock_dyaw=%.2f streak=%d", dyaw, state.zeroPitchTrackStreak)
+                            );
+                        }
+                    } else {
+                        state.zeroPitchTrackStreak = 0;
+                    }
+
                     state.prevDyaw = dyaw;
                     state.hasPrevDyaw = true;
                 }

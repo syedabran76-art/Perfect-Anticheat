@@ -9,7 +9,7 @@
 ---
 
 ## 1. Executive Summary
-NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `26.4.1.build.94-beta`, `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **16 / 16** automated JUnit 5 + `jqwik` tests, achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4` build `71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`** plugin loading (`ViaVersion=true, ViaBackwards=true`), command execution, and clean shutdown verification, and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server execution remain **NOT TESTED**.
+NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **27 / 27** automated unit tests (`:core:test` **22**, `:paper:test` **5**), achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4-71-9e5b47f` + `packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`** smoke testing (**0 errors/exceptions**), and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client packet-by-packet gameplay and live Folia server execution remain **NOT TESTED**.
 
 ---
 
@@ -26,9 +26,16 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 3. Completed Features
-- **Detection Modules**: `Network.ProtocolSequence`, `Network.TimingAnomaly`, `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`, `Combat.ReachAndAura`, `Combat.AutoClicker`, `PlayerAction.ScaffoldAndInventory`.
+- **10 Registered Checks across 4 Categories**:
+  - **Combat**: `Combat.ReachAndAura`, `Combat.AutoClicker`, `Combat.Velocity` (Anti-KB), `Combat.Criticals`.
+  - **Movement**: `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`.
+  - **Player Action**: `PlayerAction.ScaffoldAndInventory` (Scaffold, Tower, FastPlace, FastBreak, InventoryMove).
+  - **Network**: `Network.ProtocolSequence`, `Network.TimingAnomaly`.
 - **Core Systems**: `PacketEngine`, `PlayerStateEngine` (synchronized + pending KeepAlive/Ping nonces), `EnvironmentContext` (ice/speed/knockback/TPS), `MovementPredictor`, `CombatAnalyzer`, `LatencyCompensator`, `EvidenceCorrelator`, `ViolationEngine` (atomic VL + `remove(UUID)` + alert ring buffer), `PacketReplayRecorder`, `DebugSnapshot` JSON exporter, `AnticheatConfig.fromProperties`.
-- **Paper Integration & Commands**: `PerfectAnticheatPlugin` (full `PacketEvents` wrapper decoding + `PlayerQuitEvent` cleanup + `onDisable()`), `PerfectAcCommand` (`/perfectac status|alerts|profile|check|export`, permission `perfectanticheat.admin`).
+- **Paper Integration, Configuration & Commands**:
+  - `PerfectAnticheatPlugin`, `PacketEventsBridge`, `PaperConfig`, `AlertManager`, `PunishmentManager`.
+  - Full `paper/src/main/resources/config.yml`: `terminal-logo.enabled` (72-column NARO STUDIOS ASCII logo on enable), `chat-protection-banner` (`enabled`, `on-enable`, `on-join`, `message`), `alerts` (`enabled-by-default`, `format`, `console-alerts`), `punishments` (`enabled`, `kicks-before-ban: 3`, `reset-kicks-on-ban`, `kick-message`, `ban-command`, `ban-reason`, `broadcast-kick`, `broadcast-ban`, `min-correlated-confidence: 0.70`), per-check `enabled`/`max-vl`/`setback`/`punish` (`kick`|`ban`|`none`)/`experimental`/`vl-decay`, and `protections` (latency compensation, TPS protection, knockback grace, environment margins, ViaVersion support).
+  - `PerfectAcCommand`: `/perfectac reload`, `alerts`, `checks [checkId] [on|off]`, `kicks <player>`, `resetkicks <player>`, `profile <player>`, `status`, `export <player>`.
 - **Admin UI**: Functional offline-safe `admin-ui/index.html` with snapshot JSON import, packet replay scrubber, and `config.properties` generator.
 
 ---
@@ -37,8 +44,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | `:api` | **PASS** | Compiles cleanly with `-Xlint:all,-serial`; zero runtime deps |
-| `:core` | **PASS** | Compiles cleanly (Java `21`); **16 / 16** JUnit 5 + `jqwik` tests pass |
-| `:paper` | **PASS (Live Server Plugin/Command/Shutdown)** / **NOT TESTED (Real Client / Folia)** | Compiles (Java `25`) against Paper `26.4` (`26.4.1.build.94-beta`, `api-version: "26.4"`) & `PacketEvents 2.15.1` with optional `ViaVersion` (`5.13.2`), `ViaBackwards` (`5.13.2`), `ViaRewind` (`load: BEFORE`, `required: false`); verified on live Paper `26.4` build `71`; builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
+| `:core` | **PASS** | Compiles cleanly (Java `21`); **22 / 22** `:core:test` unit tests pass |
+| `:paper` | **PASS (5 / 5 `:paper:test` + Live Server Smoke Test)** / **NOT TESTED (Real Client / Folia)** | Compiles (Java `25`) against Paper `26.4` (`api-version: "26.4"`) & `packetevents v2.15.1` with optional `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`, `ViaRewind`; verified on live `Paper 26.4-71-9e5b47f` (**0 errors/exceptions**); builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
 | `:benchmarks` | **PASS** | JMH 1.37 `runJmh` executed cleanly |
 | `admin-ui/` | **PASS** | `ADMIN_UI_JS_CHECK: PASS` (`node --check`) |
 
@@ -46,15 +53,15 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 5. Build and Test Results
 - **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (exit code `0`).
-- **Test Suite (`PacketEngineTest`)**: **16 / 16 PASSED** (`0` failed, `0` skipped — including ice/speed/knockback, climbable/jump-boost/fall-landing, Fly hover, NoFall/Jesus, AimAssist, concurrency, `legacy18ViaVersionClientDoesNotFalseFlagCombatOrTiming`, `pre121ViaBackwardsClientTranslationGracePreventsSpeedFalsePositives`, and `jqwik` 1,000-try property test).
-- **Live Server Test (Paper `26.4` build `71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`)**: **PASS** (`ViaVersion=true, ViaBackwards=true`, `/perfectac status` & `alerts` passed, clean shutdown, `0` errors). (Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server remain **NOT TESTED**).
+- **Unit Test Suite**: **27 passed, 0 failed, 0 skipped** (`:core:test` **22**, `:paper:test` **5**).
+- **Live Server Smoke Test (`Paper 26.4-71-9e5b47f`, `packetevents v2.15.1`, `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`)**: **PASS** (0 errors/exceptions). Real Minecraft client packet-by-packet gameplay and live Folia server remain **NOT TESTED**.
 
 ---
 
 ## 6. Detection Accuracy & False-Positive Measurements
 - **Controlled Legitimate Scenarios**: `0` false positives across 60 ticks of sprint under `260ms` RTT & `16.5` TPS, plus `1,000` `jqwik` randomized slow-walk steps (`0.0–0.28` b/t) and `8` concurrent threads × `25` ticks.
 - **Controlled Violation Scenarios**: `100%` detection on simulated `4.5` b/t Speed, mid-air Fly boost, `4.8` block Reach, `< 5ms` Timer burst, `< 20ms` AutoClicker burst, `NaN` coordinate injection, and spoofed KeepAlive rejection.
-- **Live Server Detection Corpus**: **NOT TESTED** (requires live Paper `1.21.4` server & real client packet recordings).
+- **Live Server Detection Corpus**: **NOT TESTED** (requires live Paper server & real client packet recordings).
 
 ---
 
@@ -75,9 +82,9 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 9. Compatibility Matrix
 - **Java 21 (`:api`, `:core`, `:benchmarks`) & Java 25 (`:paper`)**: **PASS**
-- **Paper `26.4` (`build 71` + `PacketEvents 2.15.1` + `ViaVersion 5.13.2` + `ViaBackwards 5.13.2`) Live Server**: **PASS** (`ViaVersion=true, ViaBackwards=true`, `/perfectac status` & `alerts` passed, clean shutdown, `0` errors; real Minecraft client network gameplay (`1.8`–`26.4`) **NOT TESTED**)
+- **Paper `26.4-71-9e5b47f` (`packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`) Live Server Smoke Test**: **PASS** (0 errors/exceptions; real Minecraft client packet-by-packet gameplay **NOT TESTED**)
 - **Folia Live Server**: **NOT TESTED** (code uses `AsyncScheduler` + per-player synchronization + Folia `getTPS()` guard; requires live Folia verification)
-- **Real Minecraft Client Network Gameplay (`1.8`–`26.4`)**: **NOT TESTED**
+- **Real Minecraft Client Packet-by-Packet Gameplay (`1.8`–`26.4`)**: **NOT TESTED**
 
 ---
 

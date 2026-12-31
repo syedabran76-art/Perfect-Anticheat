@@ -1,0 +1,225 @@
+package com.narostudios.perfectanticheat.paper;
+
+import com.narostudios.perfectanticheat.api.CheckCategory;
+import com.narostudios.perfectanticheat.api.EnvironmentContext;
+import com.narostudios.perfectanticheat.api.ViolationEvent;
+import io.papermc.paper.threadedregions.scheduler.AsyncScheduler;
+import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PunishmentManagerTest {
+
+    private static final Logger TEST_LOGGER = Logger.getLogger("PunishmentManagerTest");
+    private static final List<String> DISPATCHED_COMMANDS = Collections.synchronizedList(new ArrayList<>());
+    private static Server serverProxy;
+
+    @TempDir
+    Path tempDir;
+
+    @BeforeAll
+    static void initBukkitServer() {
+        ScheduledTask dummyTask = (ScheduledTask) Proxy.newProxyInstance(
+                ScheduledTask.class.getClassLoader(),
+                new Class<?>[]{ScheduledTask.class},
+                (proxy, method, args) -> {
+                    if (method.getReturnType() == boolean.class) {
+                        return false;
+                    }
+                    return null;
+                }
+        );
+
+        AsyncScheduler asyncScheduler = (AsyncScheduler) Proxy.newProxyInstance(
+                AsyncScheduler.class.getClassLoader(),
+                new Class<?>[]{AsyncScheduler.class},
+                (proxy, method, args) -> {
+                    if ("runNow".equals(method.getName()) && args != null && args.length >= 2 && args[1] instanceof Consumer<?> c) {
+                        @SuppressWarnings("unchecked")
+                        Consumer<ScheduledTask> taskConsumer = (Consumer<ScheduledTask>) c;
+                        taskConsumer.accept(dummyTask);
+                        return dummyTask;
+                    }
+                    return dummyTask;
+                }
+        );
+
+        GlobalRegionScheduler globalScheduler = (GlobalRegionScheduler) Proxy.newProxyInstance(
+                GlobalRegionScheduler.class.getClassLoader(),
+                new Class<?>[]{GlobalRegionScheduler.class},
+                (proxy, method, args) -> {
+                    if ("run".equals(method.getName()) && args != null && args.length >= 2 && args[1] instanceof Consumer<?> c) {
+                        @SuppressWarnings("unchecked")
+                        Consumer<ScheduledTask> taskConsumer = (Consumer<ScheduledTask>) c;
+                        taskConsumer.accept(dummyTask);
+                        return dummyTask;
+                    }
+                    return dummyTask;
+                }
+        );
+
+        ConsoleCommandSender consoleSender = (ConsoleCommandSender) Proxy.newProxyInstance(
+                ConsoleCommandSender.class.getClassLoader(),
+                new Class<?>[]{ConsoleCommandSender.class},
+                (proxy, method, args) -> null
+        );
+
+        serverProxy = (Server) Proxy.newProxyInstance(
+                Server.class.getClassLoader(),
+                new Class<?>[]{Server.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getName" -> "TestPaper";
+                    case "getVersion" -> "1.21-test";
+                    case "getBukkitVersion" -> "1.21-R0.1-SNAPSHOT";
+                    case "getLogger" -> TEST_LOGGER;
+                    case "getAsyncScheduler" -> asyncScheduler;
+                    case "getGlobalRegionScheduler" -> globalScheduler;
+                    case "getConsoleSender" -> consoleSender;
+                    case "getOnlinePlayers" -> Collections.emptyList();
+                    case "getPlayer" -> null;
+                    case "dispatchCommand" -> {
+                        if (args != null && args.length >= 2 && args[1] instanceof String cmd) {
+                            DISPATCHED_COMMANDS.add(cmd);
+                        }
+                        yield true;
+                    }
+                    default -> {
+                        Class<?> ret = method.getReturnType();
+                        if (ret == boolean.class) yield false;
+                        if (ret == int.class) yield 0;
+                        if (ret == long.class) yield 0L;
+                        if (ret == double.class) yield 0.0;
+                        yield null;
+                    }
+                }
+        );
+
+        if (Bukkit.getServer() == null) {
+            Bukkit.setServer(serverProxy);
+        }
+    }
+
+    @BeforeEach
+    void clearCommands() {
+        DISPATCHED_COMMANDS.clear();
+    }
+
+    private Plugin mockPlugin() {
+        return (Plugin) Proxy.newProxyInstance(
+                Plugin.class.getClassLoader(),
+                new Class<?>[]{Plugin.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getDataFolder" -> tempDir.toFile();
+                    case "getLogger" -> TEST_LOGGER;
+                    case "getServer" -> serverProxy;
+                    default -> null;
+                }
+        );
+    }
+
+    private static PaperConfig loadDefaultPaperConfig() throws Exception {
+        try (InputStream in = PunishmentManagerTest.class.getResourceAsStream("/config.yml")) {
+            assertNotNull(in);
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return PaperConfig.fromYaml(yaml);
+        }
+    }
+
+    private static ViolationEvent eligibleEvent(UUID playerId, String playerName, String checkName, boolean experimental, double confidence) {
+        return new ViolationEvent(
+                playerId,
+                playerName,
+                checkName,
+                CheckCategory.MOVEMENT,
+                12.0,
+                confidence,
+                "xz=1.800 limit=0.720",
+                Instant.now(),
+                12.0,
+                true,
+                experimental,
+                true
+        );
+    }
+
+    @Test
+    void threeKicksEscalatesToBanAndResetsKickCount() throws Exception {
+        PaperConfig cfg = loadDefaultPaperConfig();
+        assertEquals(3, cfg.kicksBeforeBan());
+
+        UUID playerId = UUID.randomUUID();
+        Plugin plugin = mockPlugin();
+        EnvironmentContext healthyEnv = EnvironmentContext.NORMAL;
+
+        // Kick 1
+        PunishmentManager pm1 = new PunishmentManager(plugin, cfg);
+        pm1.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        assertEquals(1, pm1.getKicks(playerId));
+        assertTrue(DISPATCHED_COMMANDS.isEmpty(), "First violation should kick, not ban");
+        pm1.saveSync();
+
+        // Kick 2 (reloaded from punishments.yml)
+        PunishmentManager pm2 = new PunishmentManager(plugin, cfg);
+        assertEquals(1, pm2.getKicks(playerId), "Kick count must persist in punishments.yml");
+        pm2.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        assertEquals(2, pm2.getKicks(playerId));
+        assertTrue(DISPATCHED_COMMANDS.isEmpty(), "Second violation should kick, not ban");
+        pm2.saveSync();
+
+        // Kick 3 -> Ban + Reset
+        PunishmentManager pm3 = new PunishmentManager(plugin, cfg);
+        assertEquals(2, pm3.getKicks(playerId));
+        pm3.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        assertEquals(0, pm3.getKicks(playerId), "reset-kicks-on-ban=true should clear kick record after ban");
+        assertEquals(1, DISPATCHED_COMMANDS.size(), "Third kick must escalate to ban command");
+        assertTrue(DISPATCHED_COMMANDS.get(0).startsWith("ban Cheater1 "), "Ban command must target Cheater1: " + DISPATCHED_COMMANDS.get(0));
+    }
+
+    @Test
+    void safetyGatesPreventFalsePunishmentsUnderLagLowConfidenceOrExperimental() throws Exception {
+        PaperConfig cfg = loadDefaultPaperConfig();
+        UUID playerId = UUID.randomUUID();
+        PunishmentManager pm = new PunishmentManager(mockPlugin(), cfg);
+
+        // 1. Experimental check suppressed
+        pm.handleViolations(playerId, "Legit1", List.of(eligibleEvent(playerId, "Legit1", "Network.TimingAnomaly", true, 0.95)), EnvironmentContext.NORMAL, 40.0);
+        assertEquals(0, pm.getKicks(playerId));
+
+        // 2. Low confidence (< 0.70) suppressed
+        pm.handleViolations(playerId, "Legit1", List.of(eligibleEvent(playerId, "Legit1", "Movement.Speed", false, 0.65)), EnvironmentContext.NORMAL, 40.0);
+        assertEquals(0, pm.getKicks(playerId));
+
+        // 3. Low TPS (< 18.0) suppressed
+        EnvironmentContext lowTpsEnv = new EnvironmentContext(false, false, false, false, false, false, 17.0);
+        pm.handleViolations(playerId, "Legit1", List.of(eligibleEvent(playerId, "Legit1", "Movement.Speed", false, 0.95)), lowTpsEnv, 40.0);
+        assertEquals(0, pm.getKicks(playerId));
+
+        // 4. High ping (> 450ms) suppressed
+        pm.handleViolations(playerId, "Legit1", List.of(eligibleEvent(playerId, "Legit1", "Movement.Speed", false, 0.95)), EnvironmentContext.NORMAL, 480.0);
+        assertEquals(0, pm.getKicks(playerId));
+        assertTrue(DISPATCHED_COMMANDS.isEmpty());
+    }
+}

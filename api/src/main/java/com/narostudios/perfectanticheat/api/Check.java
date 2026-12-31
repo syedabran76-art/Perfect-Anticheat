@@ -14,6 +14,10 @@ public interface Check {
         return evaluate(current, previous, estimatedRttMs);
     }
 
+    default boolean isExperimental() {
+        return false;
+    }
+
     default void removePlayer(java.util.UUID playerId) {
     }
 }

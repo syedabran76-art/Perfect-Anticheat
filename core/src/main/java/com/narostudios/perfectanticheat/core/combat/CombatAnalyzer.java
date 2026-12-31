@@ -3,13 +3,22 @@ package com.narostudios.perfectanticheat.core.combat;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 
 /**
- * Computes combat geometry, rotation deltas, and click cadence indicators.
+ * Computes combat geometry, rotation deltas, oscillation, and click cadence indicators.
  */
 public final class CombatAnalyzer {
 
+    public float signedYawDelta(PacketFrame current, PacketFrame previous) {
+        float diff = (current.yaw() - previous.yaw()) % 360.0f;
+        if (diff > 180.0f) {
+            diff -= 360.0f;
+        } else if (diff < -180.0f) {
+            diff += 360.0f;
+        }
+        return diff;
+    }
+
     public float yawDelta(PacketFrame current, PacketFrame previous) {
-        float raw = Math.abs(current.yaw() - previous.yaw()) % 360.0f;
-        return raw > 180.0f ? 360.0f - raw : raw;
+        return Math.abs(signedYawDelta(current, previous));
     }
 
     public float pitchDelta(PacketFrame current, PacketFrame previous) {
@@ -25,5 +34,12 @@ public final class CombatAnalyzer {
      */
     public boolean isSyntheticConstantRotation(float dyaw, float dpitch, float prevDyaw) {
         return dyaw > 2.5f && Math.abs(dyaw - prevDyaw) < 0.0005f && dpitch < 0.001f;
+    }
+
+    /**
+     * Detects robotic horizontal tracking with exact zero vertical mouse jitter.
+     */
+    public boolean isZeroPitchTrack(float dyaw, float dpitch, float currentPitch) {
+        return dyaw > 3.5f && dpitch == 0.0f && Math.abs(currentPitch) < 89.5f;
     }
 }

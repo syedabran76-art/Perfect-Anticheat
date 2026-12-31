@@ -22,5 +22,38 @@ dependencies:
       required: false
 permissions:
   perfectanticheat.admin:
-    description: Allows access to Perfect Anticheat admin commands and alerts.
+    description: Full administrative access to Perfect Anticheat commands and alerts.
+    default: op
+    children:
+      perfectanticheat.alerts: true
+      perfectanticheat.reload: true
+      perfectanticheat.checks: true
+      perfectanticheat.kicks: true
+      perfectanticheat.resetkicks: true
+      perfectanticheat.profile: true
+      perfectanticheat.status: true
+      perfectanticheat.export: true
+  perfectanticheat.alerts:
+    description: Receive and toggle live staff violation alerts.
+    default: op
+  perfectanticheat.reload:
+    description: Reload Perfect Anticheat configuration.
+    default: op
+  perfectanticheat.checks:
+    description: List and toggle anticheat checks.
+    default: op
+  perfectanticheat.kicks:
+    description: View player anticheat kick counts.
+    default: op
+  perfectanticheat.resetkicks:
+    description: Reset player anticheat kick counts.
+    default: op
+  perfectanticheat.profile:
+    description: View live player diagnostic profiles.
+    default: op
+  perfectanticheat.status:
+    description: View Perfect Anticheat engine status.
+    default: op
+  perfectanticheat.export:
+    description: Export player debug snapshots.
     default: op

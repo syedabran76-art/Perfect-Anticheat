@@ -4,9 +4,11 @@ import com.narostudios.perfectanticheat.api.Check;
 import com.narostudios.perfectanticheat.api.CheckCategory;
 import com.narostudios.perfectanticheat.api.CheckResult;
 import com.narostudios.perfectanticheat.api.PacketFrame;
+import com.narostudios.perfectanticheat.api.PacketType;
 
 /**
- * Validates finite coordinates, non-decreasing packet timestamps, and protocol sequence consistency.
+ * BadPackets & protocol integrity check: validates finite coordinates, pitch bounds,
+ * non-decreasing timestamps, sequence consistency, and valid attack target distances.
  */
 public final class ProtocolSequenceCheck implements Check {
     @Override
@@ -24,8 +26,22 @@ public final class ProtocolSequenceCheck implements Check {
         if (!current.hasFiniteCoordinates()) {
             return CheckResult.flag(1.0, 3.0, "non_finite_packet_coordinates");
         }
-        if (previous != null && current.sequenceId() < previous.sequenceId()) {
-            return CheckResult.flag(0.88, 1.5, String.format("out_of_order_seq=%d<%d", current.sequenceId(), previous.sequenceId()));
+        if (current.pitch() < -90.0f || current.pitch() > 90.0f) {
+            return CheckResult.flag(1.0, 2.5, String.format("invalid_pitch=%.2f", current.pitch()));
+        }
+        if (current.type() == PacketType.ATTACK_ENTITY
+                && (!Double.isFinite(current.targetDistance()) || current.targetDistance() < 0.0)) {
+            return CheckResult.flag(0.95, 1.5, String.format("invalid_attack_distance=%.3f", current.targetDistance()));
+        }
+        if (previous != null) {
+            if (current.sequenceId() < previous.sequenceId()) {
+                return CheckResult.flag(0.88, 1.5,
+                        String.format("out_of_order_seq=%d<%d", current.sequenceId(), previous.sequenceId()));
+            }
+            if (current.timestampNanos() < previous.timestampNanos()) {
+                return CheckResult.flag(0.85, 1.2,
+                        String.format("decreasing_timestamp=%d<%d", current.timestampNanos(), previous.timestampNanos()));
+            }
         }
         return CheckResult.PASS;
     }

@@ -1,6 +1,7 @@
 package com.narostudios.perfectanticheat.core.violation;
 
 import com.narostudios.perfectanticheat.api.Check;
+import com.narostudios.perfectanticheat.api.CheckConfig;
 import com.narostudios.perfectanticheat.api.CheckResult;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
 import com.narostudios.perfectanticheat.core.config.AnticheatConfig;
@@ -11,13 +12,15 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Thread-safe, decaying violation tracker with alert history buffer and per-player disconnect eviction.
+ * Thread-safe, decaying violation tracker with per-check maxVl/setback/experimental support,
+ * alert history buffer, and per-player disconnect eviction.
  */
 public final class ViolationEngine {
     private record VlEntry(double vl, long lastNanos) {
@@ -25,15 +28,28 @@ public final class ViolationEngine {
 
     private static final int MAX_RECENT_ALERTS = 128;
 
-    private final AnticheatConfig config;
+    private volatile AnticheatConfig config;
     private final Map<UUID, Map<String, VlEntry>> violationLevels = new ConcurrentHashMap<>();
     private final Deque<ViolationEvent> recentAlerts = new ArrayDeque<>(MAX_RECENT_ALERTS);
 
     public ViolationEngine(AnticheatConfig config) {
-        this.config = config;
+        this.config = Objects.requireNonNull(config, "config");
+    }
+
+    public void updateConfig(AnticheatConfig newConfig) {
+        this.config = Objects.requireNonNull(newConfig, "newConfig");
     }
 
     public Optional<ViolationEvent> record(UUID playerId, String playerName, Check check, CheckResult result, long nowNanos) {
+        AnticheatConfig activeConfig = this.config;
+        CheckConfig checkCfg = activeConfig.checkConfig(check.name());
+        if (!checkCfg.enabled()) {
+            return Optional.empty();
+        }
+        boolean effectiveExperimental = check.isExperimental() || checkCfg.experimental();
+        boolean effectiveSetback = checkCfg.setback() && !effectiveExperimental;
+        double maxVl = checkCfg.maxVl();
+
         Map<String, VlEntry> playerMap = violationLevels.computeIfAbsent(playerId, id -> new ConcurrentHashMap<>());
         AtomicReference<ViolationEvent> emitted = new AtomicReference<>();
 
@@ -41,14 +57,14 @@ public final class ViolationEngine {
             long prevTime = prev != null ? prev.lastNanos() : nowNanos;
             double prevVl = prev != null ? prev.vl() : 0.0;
             double elapsedSec = Math.max(0.0, (nowNanos - prevTime) / 1_000_000_000.0);
-            double decayed = Math.max(0.0, prevVl - elapsedSec * config.violationDecayPerSecond());
+            double decayed = Math.max(0.0, prevVl - elapsedSec * activeConfig.violationDecayPerSecond());
 
             if (!result.flagged()) {
                 return new VlEntry(decayed, nowNanos);
             }
 
             double updated = decayed + result.severity();
-            if (updated >= config.alertThreshold()) {
+            if (updated >= activeConfig.alertThreshold() || updated >= maxVl) {
                 ViolationEvent ev = new ViolationEvent(
                         playerId,
                         playerName,
@@ -57,7 +73,11 @@ public final class ViolationEngine {
                         updated,
                         result.confidence(),
                         result.evidence(),
-                        Instant.now()
+                        Instant.now(),
+                        maxVl,
+                        effectiveSetback,
+                        effectiveExperimental,
+                        updated >= maxVl
                 );
                 emitted.set(ev);
                 synchronized (recentAlerts) {
@@ -80,6 +100,13 @@ public final class ViolationEngine {
         }
         VlEntry entry = playerMap.get(checkName);
         return entry != null ? entry.vl() : 0.0;
+    }
+
+    public void resetVl(UUID playerId, String checkName) {
+        Map<String, VlEntry> playerMap = violationLevels.get(playerId);
+        if (playerMap != null) {
+            playerMap.remove(checkName);
+        }
     }
 
     public Map<String, Double> snapshotFor(UUID playerId) {

@@ -1,0 +1,179 @@
+# ==============================================================================
+# Perfect Anticheat — Configuration (NARO STUDIOS)
+# ==============================================================================
+# Color & formatting: Supports legacy '&' color codes via Adventure
+# LegacyComponentSerializer (and MiniMessage tags where configured).
+# ==============================================================================
+
+config-version: 1
+
+# Global chat/console prefix used across alerts, command replies, and banners.
+prefix: "&8[&bPerfectAC&8]&r "
+
+# Startup 72-column ASCII banner printed to server console during plugin enable.
+terminal-logo:
+  enabled: true
+
+# Server protection notice shown in console on enable and/or to players on join.
+chat-protection-banner:
+  enabled: true
+  on-enable: true
+  on-join: true
+  delay-ticks: 20
+  message: "&8[&bPerfectAC&8] &fThis server is protected by &bPerfect Anticheat &7(NARO STUDIOS)"
+
+# Staff violation alert delivery & formatting.
+alerts:
+  enabled-by-default: true
+  console-alerts: true
+  min-confidence: 0.55
+  format: "{prefix}&f{player} &7failed &b{check}{exp} &8(&eVL {vl}&7/{max_vl} &8| &7Conf {confidence}% &8| &7{ping}ms &8| &7TPS {tps}&8)"
+  clickable-profile: true
+
+# Graduated punishment escalation (Kick-before-Ban) & correlated safety gates.
+punishments:
+  enabled: true
+  min-correlated-confidence: 0.70
+  min-correlated-signals: 2
+  allow-experimental-punish: false
+  kicks-before-ban: 3
+  reset-kicks-on-ban: true
+  kick-storage: "yaml"
+  kick-message: "&8[&bPerfectAC&8]\n&cDisconnected by Perfect Anticheat\n\n&7Reason: &f{reason}\n&7Check: &b{check} &8(&7VL {vl}&8)\n&7Kick: &e{kicks}&7/{kicks_before_ban}\n\n&8NARO STUDIOS // Server Protection"
+  ban-command: "ban {player} {reason}"
+  ban-reason: "[PerfectAC] Unfair Advantage ({check} | VL {vl})"
+  broadcast-kick:
+    enabled: true
+    staff-only: false
+    message: "{prefix}&f{player} &7was kicked for &c{check} &8(&e{kicks}&7/{kicks_before_ban}&8)"
+  broadcast-ban:
+    enabled: true
+    staff-only: false
+    message: "{prefix}&f{player} &4was banned &7for &c{check} &8(&7Unfair Advantage&8)"
+
+# Environment, lag, and version-aware false-positive protections.
+protections:
+  latency-compensation:
+    enabled: true
+    max-compensation-ms: 350.0
+    max-punish-ping-ms: 450
+    jitter-buffer-multiplier: 1.25
+  tps-protection:
+    enabled: true
+    min-tps-for-checks: 16.5
+    min-tps-for-punish: 18.0
+    max-mspt-for-punish: 60.0
+  knockback-grace:
+    enabled: true
+    ticks: 12
+    velocity-packet-buffer: true
+  environment-margins:
+    ice-grace-ticks: 15
+    slime-grace-ticks: 15
+    climbable-grace-ticks: 8
+    liquid-exit-grace-ticks: 10
+    elytra-firework-grace-ticks: 20
+  viaversion:
+    enabled: true
+    legacy-1-8-hitbox-margin: 0.10
+    legacy-1-8-movement-margin: 0.03
+    modern-movement-margin: 0.005
+
+# Per-category, per-check configuration mapped to AnticheatConfig / CheckConfig.
+checks:
+  combat:
+    reach-and-aura:
+      check-id: "Combat.ReachAndAura"
+      enabled: true
+      max-vl: 12.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+      max-reach-blocks: 3.15
+    auto-clicker:
+      check-id: "Combat.AutoClicker"
+      enabled: true
+      max-vl: 10.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.30
+      max-cps: 20
+    velocity:
+      check-id: "Combat.Velocity"
+      enabled: true
+      max-vl: 10.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+    criticals:
+      check-id: "Combat.Criticals"
+      enabled: true
+      max-vl: 10.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+
+  movement:
+    fly:
+      check-id: "Movement.Fly"
+      enabled: true
+      max-vl: 10.0
+      setback: true
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+    speed:
+      check-id: "Movement.Speed"
+      enabled: true
+      max-vl: 12.0
+      setback: true
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+      max-horizontal-speed-per-tick: 0.72
+    nofall-and-jesus:
+      check-id: "Movement.NoFallJesus"
+      enabled: true
+      max-vl: 10.0
+      setback: true
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+
+  network:
+    protocol-sequence:
+      check-id: "Network.ProtocolSequence"
+      enabled: true
+      max-vl: 8.0
+      setback: true
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.35
+    timing-anomaly:
+      check-id: "Network.TimingAnomaly"
+      enabled: true
+      max-vl: 12.0
+      setback: true
+      punish: "kick"
+      experimental: true
+      vl-decay: 0.25
+
+  player-action:
+    scaffold-and-inventory:
+      check-id: "PlayerAction.ScaffoldAndInventory"
+      enabled: true
+      max-vl: 10.0
+      setback: true
+      punish: "kick"
+      experimental: true
+      vl-decay: 0.25
+
+# Replay & diagnostics settings (local-only, ₹0).
+diagnostics:
+  replay-buffer-capacity: 256
+  auto-snapshot-on-punish: true
+  debug-mode: false
