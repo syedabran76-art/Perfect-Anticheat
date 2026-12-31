@@ -62,12 +62,15 @@ public final class FlyCheck implements Check {
         FlyState state = states.computeIfAbsent(current.playerId(), id -> new FlyState());
 
         synchronized (state) {
+            var col = safeEnv.collision();
             if (previous == null
                     || current.onGround()
                     || current.inLiquid()
                     || current.gliding()
                     || safeEnv.onClimbable()
                     || safeEnv.onSlime()
+                    || col.inCobweb()
+                    || col.onHoney()
                     || safeEnv.hasJumpBoost()
                     || safeEnv.knockbackGrace()
                     || safeEnv.joinOrTeleportGrace()) {
@@ -78,8 +81,10 @@ public final class FlyCheck implements Check {
             double dy = predictor.verticalDelta(current, previous);
             double latencyMargin = Math.min(estimatedRttMs, 350.0) * 0.0005;
             double bedrockStepGrace = safeEnv.bedrockClient() ? 0.15 : 0.0;
+            double stepGrace = col.horizontallyCollided() ? MovementPredictor.STEP_HEIGHT : 0.0;
 
-            if (previous.onGround() && dy > MovementPredictor.JUMP_VELOCITY + 0.18 + latencyMargin + bedrockStepGrace) {
+            if (previous.onGround()
+                    && dy > Math.max(MovementPredictor.JUMP_VELOCITY + 0.18, stepGrace) + latencyMargin + bedrockStepGrace) {
                 state.prevDy = dy;
                 state.hasPrevDy = true;
                 return CheckResult.flag(0.89, 1.3, String.format("high_jump_dy=%.3f", dy));
@@ -93,18 +98,19 @@ public final class FlyCheck implements Check {
                 }
 
                 if (state.hasPrevDy) {
-                    double predictedDy = predictor.predictNextDeltaY(state.prevDy, false, false);
+                    double residual = predictor.minVerticalResidual(dy, state.prevDy, false, false, safeEnv);
                     double bedrockHoverGrace = safeEnv.bedrockClient() ? 0.08 : 0.0;
                     double tolerance = (0.05 + latencyMargin + bedrockHoverGrace) * safeEnv.tpsToleranceFactor();
-                    if (dy - predictedDy > tolerance) {
+                    if (residual > tolerance && dy > -0.15) {
                         state.hoverStreak++;
                         if (state.hoverStreak >= 3) {
+                            double predictedDy = predictor.predictNextDeltaY(state.prevDy, false, false);
                             state.prevDy = dy;
                             return CheckResult.flag(
                                     0.88,
                                     1.25,
-                                    String.format("gravity_violation_dy=%.3f predicted=%.3f streak=%d",
-                                            dy, predictedDy, state.hoverStreak)
+                                    String.format("gravity_violation_dy=%.3f predicted=%.3f residual=%.3f streak=%d",
+                                            dy, predictedDy, residual, state.hoverStreak)
                             );
                         }
                     } else {

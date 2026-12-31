@@ -1,15 +1,18 @@
 package com.narostudios.perfectanticheat.core.physics;
 
+import com.narostudios.perfectanticheat.api.CollisionContext;
 import com.narostudios.perfectanticheat.api.EnvironmentContext;
 import com.narostudios.perfectanticheat.api.PacketFrame;
 
 /**
- * Lightweight Minecraft Java Edition vertical & horizontal movement predictor.
+ * Collision-aware, version-aware Minecraft Java/Bedrock movement predictor.
+ * Evaluates multiple legitimate candidate trajectories instead of single fixed thresholds.
  */
 public final class MovementPredictor {
     public static final double GRAVITY = 0.08;
     public static final double VERTICAL_DRAG = 0.98;
     public static final double JUMP_VELOCITY = 0.42;
+    public static final double STEP_HEIGHT = 0.60;
 
     public double predictNextDeltaY(double previousDeltaY, boolean wasOnGround, boolean inLiquid) {
         if (inLiquid) {
@@ -21,23 +24,91 @@ public final class MovementPredictor {
         return (previousDeltaY - GRAVITY) * VERTICAL_DRAG;
     }
 
+    /**
+     * Evaluates multiple legitimate vertical physics hypotheses (gravity, ceiling clamp,
+     * step-up, cobweb, honey slide, liquid swim, ground support) and returns the minimum
+     * absolute residual |actualDy - candidateDy|.
+     */
+    public double minVerticalResidual(
+            double actualDy,
+            double previousDeltaY,
+            boolean wasOnGround,
+            boolean inLiquid,
+            EnvironmentContext env
+    ) {
+        EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+        CollisionContext col = safeEnv.collision();
+
+        double best = Math.abs(actualDy - predictNextDeltaY(previousDeltaY, wasOnGround, inLiquid));
+
+        if (wasOnGround && col.groundSupported()) {
+            best = Math.min(best, Math.abs(actualDy));
+        }
+        if (col.headBlocked()) {
+            // Head-hitter ceiling bonk clamps upward velocity to <= 0 and accelerates downward
+            if (actualDy <= 0.02 && actualDy >= -0.10) {
+                best = 0.0;
+            }
+            best = Math.min(best, Math.abs(actualDy - (-GRAVITY * VERTICAL_DRAG)));
+        }
+        if (col.horizontallyCollided() && wasOnGround && actualDy >= 0.0 && actualDy <= STEP_HEIGHT + 0.02) {
+            best = 0.0;
+        }
+        if (col.inCobweb()) {
+            best = Math.min(best, Math.abs(actualDy - (previousDeltaY * 0.05)));
+            if (actualDy >= -0.08 && actualDy <= 0.06) {
+                best = 0.0;
+            }
+        }
+        if (col.onHoney()) {
+            if (actualDy >= -0.13 && actualDy <= 0.02) {
+                best = 0.0;
+            }
+            best = Math.min(best, Math.abs(actualDy - (previousDeltaY * 0.4)));
+        }
+        if (inLiquid && actualDy >= -0.25 && actualDy <= 0.16) {
+            best = 0.0;
+        }
+        if (safeEnv.isLegacy18Client() && Math.abs(actualDy - (previousDeltaY - GRAVITY) * VERTICAL_DRAG) < 0.02) {
+            best = 0.0;
+        }
+        return best;
+    }
+
     public double maxHorizontalEnvelope(double baseLimit, EnvironmentContext env, double rttMs, double maxRttMs) {
+        EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+        CollisionContext col = safeEnv.collision();
+
         double envFactor = 1.0;
-        if (env.onIce()) {
+        if (safeEnv.onIce()) {
             envFactor *= 1.45;
         }
-        if (env.onSlime()) {
+        if (safeEnv.onSlime()) {
             envFactor *= 1.25;
         }
-        if (env.hasSpeedEffect()) {
+        if (col.headBlocked()) {
+            // Head-hitter sprint jumping preserves higher horizontal burst velocity
+            envFactor *= 1.22;
+        }
+        if (col.onSoulSand()) {
+            // Soul Speed III enchantment compatibility
+            envFactor *= 1.30;
+        }
+        if (col.inCobweb()) {
+            envFactor *= 0.65;
+        } else if (col.onHoney()) {
+            envFactor *= 0.85;
+        }
+        if (safeEnv.hasSpeedEffect()) {
             envFactor *= 1.40;
         }
-        if (env.knockbackGrace()) {
+        if (safeEnv.knockbackGrace()) {
             envFactor *= 1.85;
         }
         double latencyGrace = Math.min(rttMs, maxRttMs) * 0.0008;
-        double versionGrace = (env.isPre121Client() || env.isLegacy18Client()) ? 0.04 : 0.0;
-        return (baseLimit * envFactor * env.tpsToleranceFactor()) + latencyGrace + versionGrace;
+        double versionGrace = (safeEnv.isPre121Client() || safeEnv.isLegacy18Client()) ? 0.04 : 0.0;
+        double bedrockGrace = safeEnv.bedrockClient() ? 0.05 : 0.0;
+        return (baseLimit * envFactor * safeEnv.tpsToleranceFactor()) + latencyGrace + versionGrace + bedrockGrace;
     }
 
     public double horizontalDistance(PacketFrame current, PacketFrame previous) {

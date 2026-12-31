@@ -1,0 +1,8 @@
+{"player":"LegitPvper","type":"POSITION_LOOK","tMs":50,"x":0.0,"y":64.0,"z":0.0,"yaw":0.0,"pitch":10.0,"ground":true,"liquid":false,"glide":false,"dist":0.0,"seq":1,"kb":false,"tps":20.0}
+{"player":"LegitPvper","type":"LOOK","tMs":100,"x":0.0,"y":64.0,"z":0.0,"yaw":155.0,"pitch":10.504,"ground":true,"liquid":false,"glide":false,"dist":0.0,"seq":2,"kb":false,"tps":20.0}
+{"player":"LegitPvper","type":"ATTACK_ENTITY","tMs":110,"x":0.0,"y":64.0,"z":0.0,"yaw":155.0,"pitch":10.504,"ground":true,"liquid":false,"glide":false,"dist":2.85,"seq":3,"kb":false,"tps":20.0}
+{"player":"LegitPvper","type":"LOOK","tMs":160,"x":0.0,"y":64.0,"z":0.0,"yaw":158.0,"pitch":11.512,"ground":true,"liquid":false,"glide":false,"dist":0.0,"seq":4,"kb":false,"tps":20.0}
+{"player":"LegitPvper","type":"POSITION_LOOK","tMs":210,"x":0.25,"y":65.35,"z":0.0,"yaw":158.0,"pitch":12.016,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":5,"kb":true,"tps":20.0}
+{"player":"LegitPvper","type":"POSITION_LOOK","tMs":260,"x":0.50,"y":66.10,"z":0.0,"yaw":158.0,"pitch":13.024,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":6,"kb":true,"tps":20.0}
+{"player":"LegitPvper","type":"POSITION_LOOK","tMs":310,"x":0.70,"y":64.40,"z":0.0,"yaw":158.0,"pitch":14.032,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":7,"kb":true,"tps":20.0}
+{"player":"LegitPvper","type":"ATTACK_ENTITY","tMs":320,"x":0.70,"y":64.40,"z":0.0,"yaw":158.0,"pitch":14.032,"ground":false,"liquid":false,"glide":false,"dist":2.90,"seq":8,"kb":true,"tps":20.0}

@@ -315,6 +315,8 @@ public final class PerfectAcCommand implements BasicCommand {
                 snap.playerName(), protocol, snap.estimatedRttMs(), snap.jitterMs(),
                 snap.airTicks(), snap.recentClicksPerSecond(), kicks
         ));
+        String correlation = engine.correlator().explainPlayer(target.getUniqueId(), System.nanoTime());
+        sendPrefixed(sender, "&7Correlation: &b" + correlation);
         for (Map.Entry<String, Double> e : snap.checkViolationLevels().entrySet()) {
             sender.sendMessage(PaperConfig.deserializeLegacy(
                     String.format(Locale.ROOT, "  &8- &b%s&7: VL=&e%.2f", e.getKey(), e.getValue()),

@@ -1,0 +1,12 @@
+{"player":"BlatantCheater","type":"POSITION","tMs":50,"x":0.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":1,"tps":20.0}
+{"player":"BlatantCheater","type":"POSITION","tMs":100,"x":4.2,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":2,"tps":20.0}
+{"player":"BlatantCheater","type":"POSITION","tMs":150,"x":8.4,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":3,"tps":20.0}
+{"player":"BlatantCheater","type":"POSITION","tMs":200,"x":12.6,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":4,"tps":20.0}
+{"player":"BlatantCheater","type":"POSITION","tMs":250,"x":16.8,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":5,"tps":20.0}
+{"player":"BlatantCheater","type":"POSITION","tMs":300,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":0.0,"seq":6,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":320,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":7,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":370,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":8,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":420,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":9,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":470,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":10,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":520,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":11,"tps":20.0}
+{"player":"BlatantCheater","type":"ATTACK_ENTITY","tMs":570,"x":21.0,"y":70.0,"z":0.0,"yaw":0.0,"pitch":0.0,"ground":false,"liquid":false,"glide":false,"dist":4.85,"seq":12,"tps":20.0}

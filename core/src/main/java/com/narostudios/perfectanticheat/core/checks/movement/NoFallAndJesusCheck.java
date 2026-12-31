@@ -88,6 +88,12 @@ public final class NoFallAndJesusCheck implements Check {
                     if (dy < 0.0) {
                         state.predictedFallDistance += -dy;
                     }
+                } else if (safeEnv.collision().groundSupported()) {
+                    if (!previous.onGround() && state.airTicks >= 4 && state.predictedFallDistance >= 2.0 && dy < -0.35) {
+                        state.claimedGroundWhileFalling = true;
+                    } else {
+                        state.resetAir();
+                    }
                 } else {
                     if (!previous.onGround() && state.airTicks >= 4 && state.predictedFallDistance >= 2.0 && dy < -0.35) {
                         // Defer flagging until the next movement tick confirms continued falling rather than a legitimate landing.

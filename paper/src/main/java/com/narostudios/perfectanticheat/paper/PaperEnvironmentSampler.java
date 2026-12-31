@@ -231,6 +231,65 @@ public final class PaperEnvironmentSampler implements Listener {
                 || player.isInsideVehicle();
         boolean bedrockClient = cache.bedrockClient;
 
+        BoundingBox box = player.getBoundingBox();
+        double minX = box.getMinX();
+        double maxX = box.getMaxX();
+        double minZ = box.getMinZ();
+        double maxZ = box.getMaxZ();
+        double minY = box.getMinY();
+        double maxY = box.getMaxY();
+
+        boolean onHoney = belowType == Material.HONEY_BLOCK;
+        boolean onSoulSand = belowType == Material.SOUL_SAND || belowType == Material.SOUL_SOIL;
+        Block headBlock = player.getWorld().getBlockAt(blockX, (int) Math.floor(maxY - 0.1), blockZ);
+        boolean inCobweb = feetBlock.getType() == Material.COBWEB || headBlock.getType() == Material.COBWEB;
+
+        boolean groundSupported = false;
+        boolean headBlocked = false;
+        boolean horizontallyCollided = false;
+
+        double[] xs = {minX + 0.02, maxX - 0.02};
+        double[] zs = {minZ + 0.02, maxZ - 0.02};
+        int supportY = (int) Math.floor(minY - 0.15);
+        int ceilingY = (int) Math.floor(maxY + 0.35);
+
+        for (double cx : xs) {
+            int bx = (int) Math.floor(cx);
+            for (double cz : zs) {
+                int bz = (int) Math.floor(cz);
+                Block support = player.getWorld().getBlockAt(bx, supportY, bz);
+                if (!support.isPassable() || support.isLiquid() || Tag.CLIMBABLE.isTagged(support.getType())) {
+                    groundSupported = true;
+                }
+                Block ceiling = player.getWorld().getBlockAt(bx, ceilingY, bz);
+                if (!ceiling.isPassable()) {
+                    headBlocked = true;
+                }
+            }
+        }
+
+        double[] hxs = {minX - 0.08, maxX + 0.08};
+        double[] hzs = {minZ - 0.08, maxZ + 0.08};
+        for (double cx : hxs) {
+            int bx = (int) Math.floor(cx);
+            for (double cz : hzs) {
+                int bz = (int) Math.floor(cz);
+                if (!player.getWorld().getBlockAt(bx, feetY, bz).isPassable()
+                        || !player.getWorld().getBlockAt(bx, feetY + 1, bz).isPassable()) {
+                    horizontallyCollided = true;
+                    break;
+                }
+            }
+            if (horizontallyCollided) {
+                break;
+            }
+        }
+
+        com.narostudios.perfectanticheat.api.CollisionContext collision =
+                new com.narostudios.perfectanticheat.api.CollisionContext(
+                        groundSupported, headBlocked, horizontallyCollided, onHoney, inCobweb, onSoulSand
+                );
+
         double rawTps = 20.0;
         try {
             double[] tps = plugin.getServer().getTPS();
@@ -256,10 +315,11 @@ public final class PaperEnvironmentSampler implements Listener {
                 serverTps,
                 cache.clientProtocolVersion,
                 joinOrTeleportGrace,
-                bedrockClient
+                bedrockClient,
+                collision
         );
 
-        entityBoundsCache.put(player.getEntityId(), EntityBounds.from(player.getBoundingBox(), nowNanos));
+        entityBoundsCache.put(player.getEntityId(), EntityBounds.from(box, nowNanos));
         for (Entity nearby : player.getNearbyEntities(NEARBY_ENTITY_RADIUS, NEARBY_ENTITY_RADIUS, NEARBY_ENTITY_RADIUS)) {
             entityBoundsCache.put(nearby.getEntityId(), EntityBounds.from(nearby.getBoundingBox(), nowNanos));
         }
@@ -292,7 +352,8 @@ public final class PaperEnvironmentSampler implements Listener {
                 ctx.serverTps(),
                 protocolVersion,
                 activeGrace,
-                bedrockClient
+                bedrockClient,
+                ctx.collision()
         );
     }
 

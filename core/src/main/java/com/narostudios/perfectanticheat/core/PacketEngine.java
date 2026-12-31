@@ -199,6 +199,10 @@ public final class PacketEngine {
         return violationEngine;
     }
 
+    public EvidenceCorrelator correlator() {
+        return correlator;
+    }
+
     public AnticheatConfig config() {
         return config;
     }

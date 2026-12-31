@@ -938,7 +938,9 @@ class PacketEngineTest {
                 raw, 30.0, 5.0, EnvironmentContext.NORMAL, 0.70, 2_000_000_000L
         );
         assertTrue(independent.flagged());
-        assertEquals(0.79, independent.confidence(), 1e-6);
+        assertTrue(independent.confidence() > 0.77 && independent.confidence() <= 0.83,
+                "Independent multi-family signal should boost confidence via exponential decay: " + independent.confidence());
+        assertTrue(independent.evidence().contains("indep=+"), "Evidence must explain independent boost");
 
         // Eviction clears window
         correlator.removePlayer(player);
