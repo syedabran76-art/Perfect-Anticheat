@@ -33,6 +33,8 @@ permissions:
       perfectanticheat.profile: true
       perfectanticheat.status: true
       perfectanticheat.export: true
+      perfectanticheat.autokick: true
+      perfectanticheat.autoban: true
   perfectanticheat.alerts:
     description: Receive and toggle live staff violation alerts.
     default: op
@@ -56,4 +58,10 @@ permissions:
     default: op
   perfectanticheat.export:
     description: Export player debug snapshots.
+    default: op
+  perfectanticheat.autokick:
+    description: Toggle automatic kicking at runtime.
+    default: op
+  perfectanticheat.autoban:
+    description: Toggle automatic ban-after-kicks escalation at runtime.
     default: op

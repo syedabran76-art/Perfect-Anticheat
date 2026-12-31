@@ -26,6 +26,7 @@ public final class CombatCheck implements Check {
         int constantRotStreak;
         int zeroPitchTrackStreak;
         int borderlineReachBuffer;
+        int killauraSnapStreak;
     }
 
     private final AnticheatConfig config;
@@ -95,9 +96,15 @@ public final class CombatCheck implements Check {
                     float signedYaw = analyzer.signedYawDelta(current, previous);
                     float absYaw = Math.abs(signedYaw);
                     if (absYaw > 135.0f && dist > 2.2) {
+                        state.killauraSnapStreak++;
                         state.prevAttackSignedYaw = signedYaw;
                         state.hasPrevAttackYaw = true;
-                        return CheckResult.flag(0.75, 0.9, String.format("killaura_snap_yaw=%.1f", absYaw));
+                        if (state.killauraSnapStreak >= 2) {
+                            return CheckResult.flag(0.80, 1.0,
+                                    String.format("killaura_snap_yaw=%.1f streak=%d", absYaw, state.killauraSnapStreak));
+                        }
+                    } else {
+                        state.killauraSnapStreak = Math.max(0, state.killauraSnapStreak - 1);
                     }
                     if (state.hasPrevAttackYaw
                             && Math.abs(state.prevAttackSignedYaw) > 90.0f

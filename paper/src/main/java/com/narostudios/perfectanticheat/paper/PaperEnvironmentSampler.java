@@ -220,11 +220,15 @@ public final class PaperEnvironmentSampler implements Listener {
         boolean onSlime = belowType == Material.SLIME_BLOCK;
         boolean onClimbable = Tag.CLIMBABLE.isTagged(feetBlock.getType()) || player.isClimbing();
         boolean inLiquid = player.isInWater() || player.isInLava() || feetBlock.isLiquid();
-        boolean gliding = player.isGliding();
-        boolean hasSpeed = player.hasPotionEffect(PotionEffectType.SPEED);
-        boolean hasJumpBoost = player.hasPotionEffect(PotionEffectType.JUMP_BOOST);
+        boolean gliding = player.isGliding() || player.isRiptiding();
+        boolean hasSpeed = player.hasPotionEffect(PotionEffectType.SPEED)
+                || player.hasPotionEffect(PotionEffectType.DOLPHINS_GRACE);
+        boolean hasJumpBoost = player.hasPotionEffect(PotionEffectType.JUMP_BOOST)
+                || player.hasPotionEffect(PotionEffectType.LEVITATION)
+                || player.hasPotionEffect(PotionEffectType.SLOW_FALLING);
         boolean knockbackGrace = isKnockbackActive(cache.lastKnockbackNanos, nowNanos);
-        boolean joinOrTeleportGrace = isJoinOrTeleportGraceActive(cache.joinOrTeleportGraceUntilNanos, nowNanos);
+        boolean joinOrTeleportGrace = isJoinOrTeleportGraceActive(cache.joinOrTeleportGraceUntilNanos, nowNanos)
+                || player.isInsideVehicle();
         boolean bedrockClient = cache.bedrockClient;
 
         double rawTps = 20.0;

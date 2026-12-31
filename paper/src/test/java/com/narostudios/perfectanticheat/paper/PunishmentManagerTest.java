@@ -244,4 +244,28 @@ class PunishmentManagerTest {
         assertEquals(0, pm.getKicks(playerId), "joinOrTeleportGrace must suppress kick punishment");
         assertTrue(DISPATCHED_COMMANDS.isEmpty(), "joinOrTeleportGrace must suppress ban command dispatch");
     }
+
+    @Test
+    void autoKickAndBanOnKicksTogglesControlEscalationIndependently() throws Exception {
+        PaperConfig base = loadDefaultPaperConfig();
+        Plugin plugin = mockPlugin();
+
+        // 1. autoKickEnabled = false -> no kicks, no bans
+        UUID noKickId = UUID.randomUUID();
+        PunishmentManager noKickPm = new PunishmentManager(plugin, base.withAutoKickEnabled(false));
+        noKickPm.handleViolations(noKickId, "NoKick1", List.of(eligibleEvent(noKickId, "NoKick1", "Movement.Speed", false, 0.95)), EnvironmentContext.NORMAL, 40.0);
+        assertEquals(0, noKickPm.getKicks(noKickId), "autoKickEnabled=false must suppress kicks");
+        assertTrue(DISPATCHED_COMMANDS.isEmpty());
+
+        // 2. autoKickEnabled = true, banOnKicksEnabled = false -> 3+ kicks without auto-ban
+        UUID kickOnlyId = UUID.randomUUID();
+        PaperConfig kickOnlyCfg = base.withAutoKickEnabled(true).withBanOnKicksEnabled(false);
+        for (int i = 1; i <= 4; i++) {
+            PunishmentManager pm = new PunishmentManager(plugin, kickOnlyCfg);
+            pm.handleViolations(kickOnlyId, "KickOnly1", List.of(eligibleEvent(kickOnlyId, "KickOnly1", "Movement.Speed", false, 0.95)), EnvironmentContext.NORMAL, 40.0);
+            assertEquals(i, pm.getKicks(kickOnlyId), "Kick " + i + " should be recorded without banning");
+            assertTrue(DISPATCHED_COMMANDS.isEmpty(), "banOnKicksEnabled=false must never escalate to ban");
+            pm.saveSync();
+        }
+    }
 }

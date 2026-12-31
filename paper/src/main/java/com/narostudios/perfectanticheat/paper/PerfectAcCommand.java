@@ -32,7 +32,7 @@ import java.util.UUID;
  */
 public final class PerfectAcCommand implements BasicCommand {
     private static final List<String> SUBCOMMANDS = List.of(
-            "reload", "alerts", "checks", "kicks", "resetkicks", "profile", "status", "export"
+            "reload", "alerts", "checks", "kicks", "resetkicks", "profile", "status", "export", "autokick", "autoban"
     );
 
     private final PerfectAnticheatPlugin plugin;
@@ -102,6 +102,14 @@ public final class PerfectAcCommand implements BasicCommand {
                 if (!hasPerm(sender, "perfectanticheat.export")) return;
                 handleExport(sender, args);
             }
+            case "autokick" -> {
+                if (!hasPerm(sender, "perfectanticheat.autokick")) return;
+                handleAutoKick(sender, args);
+            }
+            case "autoban" -> {
+                if (!hasPerm(sender, "perfectanticheat.autoban")) return;
+                handleAutoBan(sender, args);
+            }
             default -> sendUsage(sender);
         }
     }
@@ -134,6 +142,9 @@ public final class PerfectAcCommand implements BasicCommand {
             if ("alerts".equals(sub)) {
                 return List.of("recent").stream().filter(s -> s.startsWith(prefix)).toList();
             }
+            if ("autokick".equals(sub) || "autoban".equals(sub)) {
+                return List.of("on", "off", "status").stream().filter(s -> s.startsWith(prefix)).toList();
+            }
         }
         if (args.length == 3 && ("checks".equals(sub) || "check".equals(sub))) {
             String prefix = args[2].toLowerCase(Locale.ROOT);
@@ -154,13 +165,15 @@ public final class PerfectAcCommand implements BasicCommand {
         }
         sendPrefixed(sender, String.format(
                 Locale.ROOT,
-                "&fPlayers: &b%d &8| &fChecks: &b%d &8| &fAlerts: &b%d &8| &fTPS: &b%.1f &8| &fPunish: &b%s &8(&7%d kicks&8) &8| &7%s",
+                "&fPlayers: &b%d &8| &fChecks: &b%d &8| &fAlerts: &b%d &8| &fTPS: &b%.1f &8| &fPunish: &b%s &8(&7AutoKick=%s, %d-KickBan=%s&8) &8| &7%s",
                 engine.stateEngine().activePlayerCount(),
                 engine.registeredChecks().size(),
                 engine.violationEngine().recentAlerts().size(),
                 tps,
                 cfg.punishmentsEnabled() ? "ON" : "OFF",
+                cfg.autoKickEnabled() ? "ON" : "OFF",
                 cfg.kicksBeforeBan(),
+                cfg.banOnKicksEnabled() ? "ON" : "OFF",
                 plugin.viaStatusSummary()
         ));
     }
@@ -341,6 +354,44 @@ public final class PerfectAcCommand implements BasicCommand {
         }
     }
 
+    private void handleAutoKick(CommandSender sender, String[] args) {
+        if (args.length < 2 || args[1].equalsIgnoreCase("status")) {
+            boolean current = plugin.paperConfig().autoKickEnabled();
+            sendPrefixed(sender, "&7Auto-kick is currently " + (current ? "&aENABLED" : "&cDISABLED") + "&7. Usage: &f/perfectac autokick <on|off>");
+            return;
+        }
+        String arg = args[1].toLowerCase(Locale.ROOT);
+        if (arg.equals("on") || arg.equals("true") || arg.equals("enable")) {
+            plugin.setAutoKickEnabled(true);
+            sendPrefixed(sender, "&7Auto-kick &aENABLED &8(&7persisted to config.yml&8)");
+        } else if (arg.equals("off") || arg.equals("false") || arg.equals("disable")) {
+            plugin.setAutoKickEnabled(false);
+            sendPrefixed(sender, "&7Auto-kick &cDISABLED &8(&7alerts and setbacks remain active; persisted to config.yml&8)");
+        } else {
+            sendPrefixed(sender, "&7Usage: &f/perfectac autokick <on|off|status>");
+        }
+    }
+
+    private void handleAutoBan(CommandSender sender, String[] args) {
+        if (args.length < 2 || args[1].equalsIgnoreCase("status")) {
+            PaperConfig cfg = plugin.paperConfig();
+            sendPrefixed(sender, "&7" + cfg.kicksBeforeBan() + "-kick auto-ban is currently "
+                    + (cfg.banOnKicksEnabled() ? "&aENABLED" : "&cDISABLED") + "&7. Usage: &f/perfectac autoban <on|off>");
+            return;
+        }
+        String arg = args[1].toLowerCase(Locale.ROOT);
+        int threshold = plugin.paperConfig().kicksBeforeBan();
+        if (arg.equals("on") || arg.equals("true") || arg.equals("enable")) {
+            plugin.setBanOnKicksEnabled(true);
+            sendPrefixed(sender, "&7" + threshold + "-kick auto-ban &aENABLED &8(&7persisted to config.yml&8)");
+        } else if (arg.equals("off") || arg.equals("false") || arg.equals("disable")) {
+            plugin.setBanOnKicksEnabled(false);
+            sendPrefixed(sender, "&7" + threshold + "-kick auto-ban &cDISABLED &8(&7kicks still tracked without banning; persisted to config.yml&8)");
+        } else {
+            sendPrefixed(sender, "&7Usage: &f/perfectac autoban <on|off|status>");
+        }
+    }
+
     private boolean hasPerm(CommandSender sender, String node) {
         if (sender.hasPermission(node) || sender.hasPermission("perfectanticheat.admin")) {
             return true;
@@ -350,7 +401,7 @@ public final class PerfectAcCommand implements BasicCommand {
     }
 
     private void sendUsage(CommandSender sender) {
-        sendPrefixed(sender, "&7Usage: &f/perfectac <reload|alerts|checks|kicks|resetkicks|profile|status|export>");
+        sendPrefixed(sender, "&7Usage: &f/perfectac <reload|alerts|checks|kicks|resetkicks|profile|status|export|autokick|autoban>");
     }
 
     private void sendPrefixed(CommandSender sender, String message) {

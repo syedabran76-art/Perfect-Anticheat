@@ -37,6 +37,8 @@ public final class PaperConfig {
     private final boolean alertsClickableProfile;
 
     private final boolean punishmentsEnabled;
+    private final boolean autoKickEnabled;
+    private final boolean banOnKicksEnabled;
     private final double minCorrelatedConfidence;
     private final boolean allowExperimentalPunish;
     private final int kicksBeforeBan;
@@ -72,6 +74,8 @@ public final class PaperConfig {
             String alertsFormat,
             boolean alertsClickableProfile,
             boolean punishmentsEnabled,
+            boolean autoKickEnabled,
+            boolean banOnKicksEnabled,
             double minCorrelatedConfidence,
             boolean allowExperimentalPunish,
             int kicksBeforeBan,
@@ -104,6 +108,8 @@ public final class PaperConfig {
         this.alertsFormat = alertsFormat;
         this.alertsClickableProfile = alertsClickableProfile;
         this.punishmentsEnabled = punishmentsEnabled;
+        this.autoKickEnabled = autoKickEnabled;
+        this.banOnKicksEnabled = banOnKicksEnabled;
         this.minCorrelatedConfidence = minCorrelatedConfidence;
         this.allowExperimentalPunish = allowExperimentalPunish;
         this.kicksBeforeBan = kicksBeforeBan;
@@ -157,6 +163,8 @@ public final class PaperConfig {
         boolean clickableProfile = cfg.getBoolean("alerts.clickable-profile", true);
 
         boolean punishEnabled = cfg.getBoolean("punishments.enabled", true);
+        boolean autoKickEnabled = cfg.getBoolean("punishments.auto-kick.enabled", true);
+        boolean banOnKicksEnabled = cfg.getBoolean("punishments.ban-on-kicks.enabled", true);
         double minCorrConf = cfg.getDouble("punishments.min-correlated-confidence", 0.70);
         requireFiniteRange(minCorrConf, 0.0, 1.0, "punishments.min-correlated-confidence");
         boolean allowExpPunish = cfg.getBoolean("punishments.allow-experimental-punish", false);
@@ -297,6 +305,8 @@ public final class PaperConfig {
                 alertsFormat,
                 clickableProfile,
                 punishEnabled,
+                autoKickEnabled,
+                banOnKicksEnabled,
                 minCorrConf,
                 allowExpPunish,
                 kicksBeforeBan,
@@ -369,7 +379,39 @@ public final class PaperConfig {
     public boolean alertsClickableProfile() { return alertsClickableProfile; }
 
     public boolean punishmentsEnabled() { return punishmentsEnabled; }
+    public boolean autoKickEnabled() { return autoKickEnabled; }
+    public boolean banOnKicksEnabled() { return banOnKicksEnabled; }
     public double minCorrelatedConfidence() { return minCorrelatedConfidence; }
+
+    public PaperConfig withAutoKickEnabled(boolean enabled) {
+        return new PaperConfig(
+                prefix, terminalLogoEnabled,
+                chatBannerEnabled, chatBannerOnEnable, chatBannerOnJoin, chatBannerDelayTicks, chatBannerMessage,
+                alertsEnabledByDefault, consoleAlerts, alertsMinConfidence, alertsFormat, alertsClickableProfile,
+                punishmentsEnabled, enabled, banOnKicksEnabled,
+                minCorrelatedConfidence, allowExperimentalPunish, kicksBeforeBan, resetKicksOnBan,
+                kickMessage, banCommand, banReason,
+                broadcastKickEnabled, broadcastKickStaffOnly, broadcastKickMessage,
+                broadcastBanEnabled, broadcastBanStaffOnly, broadcastBanMessage,
+                maxPunishPingMs, tpsProtectionEnabled, minTpsForPunish,
+                punishModes, coreConfig
+        );
+    }
+
+    public PaperConfig withBanOnKicksEnabled(boolean enabled) {
+        return new PaperConfig(
+                prefix, terminalLogoEnabled,
+                chatBannerEnabled, chatBannerOnEnable, chatBannerOnJoin, chatBannerDelayTicks, chatBannerMessage,
+                alertsEnabledByDefault, consoleAlerts, alertsMinConfidence, alertsFormat, alertsClickableProfile,
+                punishmentsEnabled, autoKickEnabled, enabled,
+                minCorrelatedConfidence, allowExperimentalPunish, kicksBeforeBan, resetKicksOnBan,
+                kickMessage, banCommand, banReason,
+                broadcastKickEnabled, broadcastKickStaffOnly, broadcastKickMessage,
+                broadcastBanEnabled, broadcastBanStaffOnly, broadcastBanMessage,
+                maxPunishPingMs, tpsProtectionEnabled, minTpsForPunish,
+                punishModes, coreConfig
+        );
+    }
     public boolean allowExperimentalPunish() { return allowExperimentalPunish; }
     public int kicksBeforeBan() { return kicksBeforeBan; }
     public boolean resetKicksOnBan() { return resetKicksOnBan; }

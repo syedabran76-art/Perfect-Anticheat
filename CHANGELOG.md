@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0-alpha.4] — 2026-12-31
+### Added
+- **Independent Auto-Kick & 3-Kick Auto-Ban Toggles**:
+  - `punishments.auto-kick.enabled` (`true`/`false`) and `punishments.ban-on-kicks.enabled` (`true`/`false`) in `config.yml`.
+  - Runtime commands `/perfectac autokick <on|off|status>` and `/perfectac autoban <on|off|status>` (with `perfectanticheat.autokick` / `perfectanticheat.autoban` permissions and persistence to `config.yml`), plus live status in `/perfectac status`.
+- **1.21+ / 26.4 Anti-False-Positive Protections**:
+  - `PaperEnvironmentSampler`: added protections for `isInsideVehicle()`, `isRiptiding()`, `LEVITATION`, `SLOW_FALLING`, and `DOLPHINS_GRACE`.
+  - `CombatCheck`: required `killauraSnapStreak >= 2` for `killaura_snap_yaw` so single legitimate 180° PvP mouse flicks do not false-flag.
+### Verification
+- Expanded unit test suite to **36 passed, 0 failed, 0 skipped** (`:core:test` 29, `:paper:test` 7).
+- Verified live Paper `26.4-71-9e5b47f` smoke test (`Checks: 13`, `autokick` & `autoban` toggles, `reload`, 0 errors/exceptions from PerfectAnticheat).
+
 ## [0.1.0-alpha.3] — 2026-12-31
 ### Fixed
 - **P0 Join & Geyser/Bedrock Hotfix**:

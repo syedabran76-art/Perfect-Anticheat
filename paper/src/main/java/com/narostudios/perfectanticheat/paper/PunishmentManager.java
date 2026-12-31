@@ -155,7 +155,10 @@ public final class PunishmentManager {
             return false;
         }
         String mode = active.punishMode(event.checkName());
-        return "kick".equals(mode) || "ban".equals(mode);
+        if ("kick".equals(mode)) {
+            return active.autoKickEnabled();
+        }
+        return "ban".equals(mode);
     }
 
     private boolean tryTriggerSetback(UUID playerId, long nowNanos) {
@@ -185,8 +188,9 @@ public final class PunishmentManager {
     private void executePunishment(UUID playerId, String playerName, ViolationEvent event, PaperConfig active) {
         String mode = active.punishMode(event.checkName());
         int kicksBeforeBan = active.kicksBeforeBan();
+        boolean banOnKicks = active.banOnKicksEnabled();
 
-        boolean shouldBan = "ban".equals(mode) || kicksBeforeBan == 0;
+        boolean shouldBan = "ban".equals(mode) || (banOnKicks && kicksBeforeBan == 0);
         int currentKicks;
 
         if (!shouldBan) {
@@ -195,7 +199,7 @@ public final class PunishmentManager {
                 return new KickRecord(nextCount, event.checkName(), Instant.now().toString());
             });
             currentKicks = updated.kicks();
-            if (currentKicks >= kicksBeforeBan) {
+            if (banOnKicks && currentKicks >= kicksBeforeBan) {
                 shouldBan = true;
             }
         } else {

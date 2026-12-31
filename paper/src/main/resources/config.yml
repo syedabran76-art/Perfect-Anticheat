@@ -33,6 +33,10 @@ alerts:
 # Graduated punishment escalation (Kick-before-Ban) & correlated safety gates.
 punishments:
   enabled: true
+  auto-kick:
+    enabled: true
+  ban-on-kicks:
+    enabled: true
   min-correlated-confidence: 0.70
   min-correlated-signals: 2
   allow-experimental-punish: false

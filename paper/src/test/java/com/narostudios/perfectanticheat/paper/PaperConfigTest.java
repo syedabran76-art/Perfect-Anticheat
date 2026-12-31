@@ -38,6 +38,10 @@ class PaperConfigTest {
 
         assertTrue(cfg.punishmentsEnabled());
         assertEquals(3, cfg.kicksBeforeBan(), "punishments.kicks-before-ban must default to 3");
+        assertTrue(cfg.autoKickEnabled(), "punishments.auto-kick.enabled must default to true");
+        assertTrue(cfg.banOnKicksEnabled(), "punishments.ban-on-kicks.enabled must default to true");
+        assertFalse(cfg.withAutoKickEnabled(false).autoKickEnabled());
+        assertFalse(cfg.withBanOnKicksEnabled(false).banOnKicksEnabled());
         assertTrue(cfg.resetKicksOnBan());
         assertFalse(cfg.allowExperimentalPunish());
         assertEquals(0.70, cfg.minCorrelatedConfidence(), 1e-6);

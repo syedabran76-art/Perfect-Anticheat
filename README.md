@@ -97,7 +97,9 @@ See the [Configuration Guide](docs/configuration.md) for the full schema.
 | `/perfectac kicks <player>` | View a player's current graduated kick count |
 | `/perfectac resetkicks <player>` | Reset a player's kick counter |
 | `/perfectac profile <player>` | Inspect live violation, ping, and correlation state |
-| `/perfectac status` | Display plugin, TPS, and check engine status |
+| `/perfectac status` | Display plugin, TPS, punishment toggles, and check engine status |
+| `/perfectac autokick <on\|off\|status>` | Enable/disable automatic kicking at runtime (persisted to `config.yml`) |
+| `/perfectac autoban <on\|off\|status>` | Enable/disable automatic 3-kick ban escalation at runtime (persisted to `config.yml`) |
 | `/perfectac export <player>` | Export a forensic JSON snapshot for `admin-ui/index.html` |
 
 See the [Administrator Guide](docs/admin-guide.md) for permissions and workflows.
@@ -127,7 +129,7 @@ gradle :benchmarks:runJmh --no-daemon
 
 | Verification Area | Status | Details |
 | :--- | :--- | :--- |
-| **Unit Tests** | **PASS (30 / 30)** | `30 passed, 0 failed, 0 skipped` (`:core:test` 25, `:paper:test` 5) |
+| **Unit Tests** | **PASS (36 / 36)** | `36 passed, 0 failed, 0 skipped` (`:core:test` 29, `:paper:test` 7) |
 | **Server Smoke Test** | **PASS** | Verified on `Paper 26.4-71-9e5b47f` (`Checks: 13`) with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2` (0 errors/exceptions) |
 | **Live Client Gameplay** | **NOT TESTED** | Real Minecraft client packet-by-packet gameplay & hacked-client false-positive soak testing have not yet been executed |
 | **Live Folia Execution** | **NOT TESTED** | `folia-supported: true` and Folia schedulers are implemented, but live multi-region Folia server execution has not yet been tested |

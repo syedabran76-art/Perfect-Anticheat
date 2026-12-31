@@ -150,6 +150,22 @@ public final class PerfectAnticheatPlugin extends JavaPlugin implements Listener
         this.punishmentManager.updateConfig(next);
     }
 
+    public synchronized void setAutoKickEnabled(boolean enabled) {
+        PaperConfig next = this.paperConfig.withAutoKickEnabled(enabled);
+        this.paperConfig = next;
+        this.punishmentManager.updateConfig(next);
+        getConfig().set("punishments.auto-kick.enabled", enabled);
+        saveConfig();
+    }
+
+    public synchronized void setBanOnKicksEnabled(boolean enabled) {
+        PaperConfig next = this.paperConfig.withBanOnKicksEnabled(enabled);
+        this.paperConfig = next;
+        this.punishmentManager.updateConfig(next);
+        getConfig().set("punishments.ban-on-kicks.enabled", enabled);
+        saveConfig();
+    }
+
     private void printTerminalLogo() {
         String version = getPluginMeta().getVersion();
         String serverVersion = getServer().getName() + " " + getServer().getVersion();
