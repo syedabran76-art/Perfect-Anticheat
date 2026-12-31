@@ -116,6 +116,22 @@ checks:
       punish: "kick"
       experimental: false
       vl-decay: 0.25
+    aim-and-gcd:
+      check-id: "Combat.AimAndGcd"
+      enabled: true
+      max-vl: 12.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
+    mace-and-swap:
+      check-id: "Combat.MaceAndSwap"
+      enabled: true
+      max-vl: 8.0
+      setback: false
+      punish: "kick"
+      experimental: false
+      vl-decay: 0.25
 
   movement:
     fly:
@@ -160,6 +176,14 @@ checks:
       setback: true
       punish: "kick"
       experimental: true
+      vl-decay: 0.25
+    fake-lag-and-blink:
+      check-id: "Network.FakeLagAndBlink"
+      enabled: true
+      max-vl: 10.0
+      setback: true
+      punish: "kick"
+      experimental: false
       vl-decay: 0.25
 
   player-action:

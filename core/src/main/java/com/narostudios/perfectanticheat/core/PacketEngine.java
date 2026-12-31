@@ -7,13 +7,16 @@ import com.narostudios.perfectanticheat.api.PacketFrame;
 import com.narostudios.perfectanticheat.api.PacketType;
 import com.narostudios.perfectanticheat.api.PlayerProfileSnapshot;
 import com.narostudios.perfectanticheat.api.ViolationEvent;
+import com.narostudios.perfectanticheat.core.checks.combat.AimAnalysisCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.AutoClickerCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.CombatCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.CriticalsCheck;
+import com.narostudios.perfectanticheat.core.checks.combat.MaceAndSwapCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.VelocityCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.FlyCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.NoFallAndJesusCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.SpeedCheck;
+import com.narostudios.perfectanticheat.core.checks.network.FakeLagAndBlinkCheck;
 import com.narostudios.perfectanticheat.core.checks.network.ProtocolSequenceCheck;
 import com.narostudios.perfectanticheat.core.checks.network.TimingAnomalyCheck;
 import com.narostudios.perfectanticheat.core.checks.player.PlayerActionCheck;
@@ -49,10 +52,13 @@ public final class PacketEngine {
         return List.of(
                 protocolCheck,
                 new TimingAnomalyCheck(),
+                new FakeLagAndBlinkCheck(),
                 new FlyCheck(),
                 new SpeedCheck(cfg),
                 new NoFallAndJesusCheck(),
                 new CombatCheck(cfg),
+                new AimAnalysisCheck(cfg),
+                new MaceAndSwapCheck(),
                 new AutoClickerCheck(cfg),
                 new VelocityCheck(),
                 new CriticalsCheck(),

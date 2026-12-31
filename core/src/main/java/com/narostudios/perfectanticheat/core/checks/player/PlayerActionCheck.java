@@ -23,6 +23,10 @@ public final class PlayerActionCheck implements Check {
         int fastDigStreak;
         int scaffoldBridgeStreak;
         int scaffoldSnapStreak;
+        long lastInvClickNanos;
+        int rapidInvClickStreak;
+        long lastOffhandSwapNanos;
+        int rapidOffhandSwapStreak;
     }
 
     private final CombatAnalyzer analyzer = new CombatAnalyzer();
@@ -52,9 +56,6 @@ public final class PlayerActionCheck implements Check {
 
     @Override
     public CheckResult evaluate(PacketFrame current, PacketFrame previous, double estimatedRttMs, EnvironmentContext env) {
-        if (previous == null) {
-            return CheckResult.PASS;
-        }
         EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
         ActionState state = states.computeIfAbsent(current.playerId(), id -> new ActionState());
 
@@ -81,33 +82,35 @@ public final class PlayerActionCheck implements Check {
                     state.fastPlaceStreak = 0;
                 }
 
-                double move = Math.hypot(current.x() - previous.x(), current.z() - previous.z());
-                if (current.pitch() > 75.0f && move > 0.25 && !current.onGround()) {
-                    state.scaffoldBridgeStreak++;
-                    if (state.scaffoldBridgeStreak >= 3) {
-                        return CheckResult.flag(
-                                0.84,
-                                1.0,
-                                String.format("scaffold_bridge_xz=%.3f pitch=%.1f streak=%d",
-                                        move, current.pitch(), state.scaffoldBridgeStreak)
-                        );
+                if (previous != null) {
+                    double move = Math.hypot(current.x() - previous.x(), current.z() - previous.z());
+                    if (current.pitch() > 75.0f && move > 0.25 && !current.onGround()) {
+                        state.scaffoldBridgeStreak++;
+                        if (state.scaffoldBridgeStreak >= 3) {
+                            return CheckResult.flag(
+                                    0.84,
+                                    1.0,
+                                    String.format("scaffold_bridge_xz=%.3f pitch=%.1f streak=%d",
+                                            move, current.pitch(), state.scaffoldBridgeStreak)
+                            );
+                        }
+                    } else {
+                        state.scaffoldBridgeStreak = Math.max(0, state.scaffoldBridgeStreak - 1);
                     }
-                } else {
-                    state.scaffoldBridgeStreak = Math.max(0, state.scaffoldBridgeStreak - 1);
-                }
 
-                float dyaw = analyzer.yawDelta(current, previous);
-                if (dyaw > 110.0f) {
-                    state.scaffoldSnapStreak++;
-                    if (state.scaffoldSnapStreak >= 2) {
-                        return CheckResult.flag(
-                                0.82,
-                                0.95,
-                                String.format("scaffold_snap_yaw=%.1f streak=%d", dyaw, state.scaffoldSnapStreak)
-                        );
+                    float dyaw = analyzer.yawDelta(current, previous);
+                    if (dyaw > 110.0f) {
+                        state.scaffoldSnapStreak++;
+                        if (state.scaffoldSnapStreak >= 2) {
+                            return CheckResult.flag(
+                                    0.82,
+                                    0.95,
+                                    String.format("scaffold_snap_yaw=%.1f streak=%d", dyaw, state.scaffoldSnapStreak)
+                            );
+                        }
+                    } else {
+                        state.scaffoldSnapStreak = Math.max(0, state.scaffoldSnapStreak - 1);
                     }
-                } else {
-                    state.scaffoldSnapStreak = Math.max(0, state.scaffoldSnapStreak - 1);
                 }
             }
 
@@ -130,7 +133,59 @@ public final class PlayerActionCheck implements Check {
                 }
             }
 
-            if (current.type() == PacketType.INVENTORY_ACTION
+            if (current.type() == PacketType.INVENTORY_CLICK) {
+                long dtClickMs = state.lastInvClickNanos > 0L
+                        ? (current.timestampNanos() - state.lastInvClickNanos) / 1_000_000L
+                        : Long.MAX_VALUE;
+                state.lastInvClickNanos = current.timestampNanos();
+                if (dtClickMs >= 0L && dtClickMs < 45L) {
+                    state.rapidInvClickStreak++;
+                    if (state.rapidInvClickStreak >= 4) {
+                        return CheckResult.flag(
+                                0.88,
+                                1.15,
+                                String.format("cheststealer_autototem_click_dt_ms=%d streak=%d",
+                                        dtClickMs, state.rapidInvClickStreak)
+                        );
+                    }
+                } else {
+                    state.rapidInvClickStreak = 0;
+                }
+
+                if (previous != null && !safeEnv.knockbackGrace() && !safeEnv.onIce() && !safeEnv.onSlime()) {
+                    double move = Math.hypot(current.x() - previous.x(), current.z() - previous.z());
+                    if (move > 0.25) {
+                        return CheckResult.flag(0.84, 1.0, String.format("inventory_move_xz=%.3f", move));
+                    }
+                }
+            }
+
+            if (current.type() == PacketType.OFFHAND_SWAP) {
+                long dtSwapMs = state.lastOffhandSwapNanos > 0L
+                        ? (current.timestampNanos() - state.lastOffhandSwapNanos) / 1_000_000L
+                        : Long.MAX_VALUE;
+                long dtFromInvClickMs = state.lastInvClickNanos > 0L
+                        ? (current.timestampNanos() - state.lastInvClickNanos) / 1_000_000L
+                        : Long.MAX_VALUE;
+                state.lastOffhandSwapNanos = current.timestampNanos();
+                if ((dtSwapMs >= 0L && dtSwapMs < 50L) || (dtFromInvClickMs >= 0L && dtFromInvClickMs < 50L)) {
+                    state.rapidOffhandSwapStreak++;
+                    if (state.rapidOffhandSwapStreak >= 2) {
+                        long reportedDt = Math.min(dtSwapMs, dtFromInvClickMs);
+                        return CheckResult.flag(
+                                0.90,
+                                1.2,
+                                String.format("autototem_offhand_swap_dt_ms=%d streak=%d",
+                                        reportedDt, state.rapidOffhandSwapStreak)
+                        );
+                    }
+                } else {
+                    state.rapidOffhandSwapStreak = Math.max(0, state.rapidOffhandSwapStreak - 1);
+                }
+            }
+
+            if (previous != null
+                    && current.type() == PacketType.INVENTORY_ACTION
                     && !safeEnv.knockbackGrace()
                     && !safeEnv.onIce()
                     && !safeEnv.onSlime()) {

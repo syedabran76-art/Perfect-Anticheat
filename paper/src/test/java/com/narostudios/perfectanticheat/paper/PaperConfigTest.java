@@ -24,7 +24,7 @@ class PaperConfigTest {
     }
 
     @Test
-    void bundledConfigYamlIsValidAndContainsAllRequiredKeysAndTenChecks() throws Exception {
+    void bundledConfigYamlIsValidAndContainsAllRequiredKeysAndThirteenChecks() throws Exception {
         YamlConfiguration yaml = loadBundledConfig();
         assertEquals(1, yaml.getInt("config-version"));
 
@@ -50,16 +50,19 @@ class PaperConfigTest {
                 "Combat.AutoClicker",
                 "Combat.Velocity",
                 "Combat.Criticals",
+                "Combat.AimAndGcd",
+                "Combat.MaceAndSwap",
                 "Movement.Fly",
                 "Movement.Speed",
                 "Movement.NoFallJesus",
                 "Network.ProtocolSequence",
                 "Network.TimingAnomaly",
+                "Network.FakeLagAndBlink",
                 "PlayerAction.ScaffoldAndInventory"
         );
 
         Map<String, CheckConfig> mapped = cfg.coreConfig().checkConfigs();
-        assertEquals(10, mapped.size(), "All 10 checks must be configured in config.yml");
+        assertEquals(13, mapped.size(), "All 13 checks must be configured in config.yml");
         for (String checkId : expectedChecks) {
             assertTrue(mapped.containsKey(checkId), "Missing check in config.yml: " + checkId);
             assertTrue(mapped.get(checkId).enabled(), "Check should be enabled by default: " + checkId);
@@ -68,6 +71,15 @@ class PaperConfigTest {
         assertTrue(mapped.get("Network.TimingAnomaly").experimental());
         assertTrue(mapped.get("PlayerAction.ScaffoldAndInventory").experimental());
         assertFalse(mapped.get("Movement.Speed").experimental());
+        assertFalse(mapped.get("Combat.AimAndGcd").experimental());
+        assertFalse(mapped.get("Combat.MaceAndSwap").experimental());
+        assertFalse(mapped.get("Network.FakeLagAndBlink").experimental());
+        assertTrue(mapped.get("Network.FakeLagAndBlink").setback());
+        assertFalse(mapped.get("Combat.AimAndGcd").setback());
+        assertFalse(mapped.get("Combat.MaceAndSwap").setback());
+        assertEquals(12.0, mapped.get("Combat.AimAndGcd").maxVl(), 1e-6);
+        assertEquals(8.0, mapped.get("Combat.MaceAndSwap").maxVl(), 1e-6);
+        assertEquals(10.0, mapped.get("Network.FakeLagAndBlink").maxVl(), 1e-6);
         assertEquals("kick", cfg.punishMode("Movement.Speed"));
     }
 

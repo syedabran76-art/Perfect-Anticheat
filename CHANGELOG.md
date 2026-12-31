@@ -1,12 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0-alpha.2] — 2026-12-31
 ### Added
-- **10 Registered Checks across 4 Categories**:
-  - Combat: `Combat.ReachAndAura`, `Combat.AutoClicker`, `Combat.Velocity` (Anti-KB), `Combat.Criticals`.
-  - Movement: `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`.
-  - Player Action: `PlayerAction.ScaffoldAndInventory` (Scaffold, Tower, FastPlace, FastBreak, InventoryMove).
-  - Network: `Network.ProtocolSequence`, `Network.TimingAnomaly`.
+- **13 Registered Checks across 4 Categories**:
+  - Combat (6): `Combat.ReachAndAura`, `Combat.AutoClicker`, `Combat.Velocity` (Anti-KB), `Combat.Criticals`, `Combat.AimAndGcd`, `Combat.MaceAndSwap`.
+  - Movement (3): `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`.
+  - Player Action (1): `PlayerAction.ScaffoldAndInventory` (Scaffold, Tower, FastPlace, FastBreak, InventoryMove, `AutoTotem`, `ChestStealer`).
+  - Network (3): `Network.ProtocolSequence`, `Network.TimingAnomaly`, `Network.FakeLagAndBlink`.
+- **Verification**:
+  - Expanded unit test suite to **30 passed, 0 failed, 0 skipped** (`:core:test` 25, `:paper:test` 5).
+  - Verified live Paper `26.4-71-9e5b47f` smoke test (`Checks: 13`) with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2`: **PASS** (0 errors/exceptions; real Minecraft client packet-by-packet gameplay and live Folia execution remain **NOT TESTED**).
+
+## [0.1.0-alpha.1] — 2026-12-31
+### Added
 - **Full Paper `config.yml` (`paper/src/main/resources/config.yml`)**:
   - `terminal-logo.enabled` (72-column NARO STUDIOS ASCII logo on enable) and `chat-protection-banner` (`enabled`, `on-enable`, `on-join`, `delay-ticks`, `message`).
   - `alerts` (`enabled-by-default`, `console-alerts`, `min-confidence`, `format`, `clickable-profile`).
@@ -14,9 +20,6 @@
   - Per-check settings (`enabled`, `max-vl`, `setback`, `punish` (`kick`|`ban`|`none`), `experimental`, `vl-decay`) and `protections` (latency compensation, TPS protection, knockback grace, environment margins, ViaVersion support).
 - **Expanded `/perfectac` Commands & Permissions**:
   - `reload`, `alerts`, `checks [checkId] [on|off]`, `kicks <player>`, `resetkicks <player>`, `profile <player>`, `status`, `export <player>` with granular `perfectanticheat.*` permissions.
-- **Verification**:
-  - Expanded unit test suite to **27 passed, 0 failed, 0 skipped** (`:core:test` 22, `:paper:test` 5).
-  - Verified live Paper `26.4-71-9e5b47f` smoke test with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2`: **PASS** (0 errors/exceptions; real Minecraft client packet-by-packet gameplay remains **NOT TESTED**).
 
 ## [0.1.0-SNAPSHOT] — 2026-12-30
 ### Added

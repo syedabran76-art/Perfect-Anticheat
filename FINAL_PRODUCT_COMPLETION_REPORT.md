@@ -9,7 +9,7 @@
 ---
 
 ## 1. Executive Summary
-NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **27 / 27** automated unit tests (`:core:test` **22**, `:paper:test` **5**), achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4-71-9e5b47f` + `packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`** smoke testing (**0 errors/exceptions**), and produces a verified release-candidate JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client packet-by-packet gameplay and live Folia server execution remain **NOT TESTED**.
+NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT` / `v0.1.0-alpha.2`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **30 / 30** automated unit tests (`:core:test` **25**, `:paper:test` **5**), achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4-71-9e5b47f` + `packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`** smoke testing (`Checks: 13`, **0 errors/exceptions**), and produces a verified release JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client packet-by-packet gameplay and live Folia server execution remain **NOT TESTED**.
 
 ---
 
@@ -26,11 +26,11 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 3. Completed Features
-- **10 Registered Checks across 4 Categories**:
-  - **Combat**: `Combat.ReachAndAura`, `Combat.AutoClicker`, `Combat.Velocity` (Anti-KB), `Combat.Criticals`.
-  - **Movement**: `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`.
-  - **Player Action**: `PlayerAction.ScaffoldAndInventory` (Scaffold, Tower, FastPlace, FastBreak, InventoryMove).
-  - **Network**: `Network.ProtocolSequence`, `Network.TimingAnomaly`.
+- **13 Registered Checks across 4 Categories**:
+  - **Combat (6)**: `Combat.ReachAndAura`, `Combat.AutoClicker`, `Combat.Velocity` (Anti-KB), `Combat.Criticals`, `Combat.AimAndGcd`, `Combat.MaceAndSwap`.
+  - **Movement (3)**: `Movement.Fly`, `Movement.Speed`, `Movement.NoFallJesus`.
+  - **Player Action (1)**: `PlayerAction.ScaffoldAndInventory` (Scaffold, Tower, FastPlace, FastBreak, InventoryMove, `AutoTotem`, `ChestStealer`).
+  - **Network (3)**: `Network.ProtocolSequence`, `Network.TimingAnomaly`, `Network.FakeLagAndBlink`.
 - **Core Systems**: `PacketEngine`, `PlayerStateEngine` (synchronized + pending KeepAlive/Ping nonces), `EnvironmentContext` (ice/speed/knockback/TPS), `MovementPredictor`, `CombatAnalyzer`, `LatencyCompensator`, `EvidenceCorrelator`, `ViolationEngine` (atomic VL + `remove(UUID)` + alert ring buffer), `PacketReplayRecorder`, `DebugSnapshot` JSON exporter, `AnticheatConfig.fromProperties`.
 - **Paper Integration, Configuration & Commands**:
   - `PerfectAnticheatPlugin`, `PacketEventsBridge`, `PaperConfig`, `AlertManager`, `PunishmentManager`.
@@ -44,8 +44,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 | Module | Status | Notes |
 | :--- | :--- | :--- |
 | `:api` | **PASS** | Compiles cleanly with `-Xlint:all,-serial`; zero runtime deps |
-| `:core` | **PASS** | Compiles cleanly (Java `21`); **22 / 22** `:core:test` unit tests pass |
-| `:paper` | **PASS (5 / 5 `:paper:test` + Live Server Smoke Test)** / **NOT TESTED (Real Client / Folia)** | Compiles (Java `25`) against Paper `26.4` (`api-version: "26.4"`) & `packetevents v2.15.1` with optional `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`, `ViaRewind`; verified on live `Paper 26.4-71-9e5b47f` (**0 errors/exceptions**); builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
+| `:core` | **PASS** | Compiles cleanly (Java `21`); **25 / 25** `:core:test` unit tests pass |
+| `:paper` | **PASS (5 / 5 `:paper:test` + Live Server Smoke Test)** / **NOT TESTED (Real Client / Folia)** | Compiles (Java `25`) against Paper `26.4` (`api-version: "26.4"`) & `packetevents v2.15.1` with optional `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`, `ViaRewind`; verified on live `Paper 26.4-71-9e5b47f` (`Checks: 13`, **0 errors/exceptions**); builds `PerfectAnticheat-0.1.0-SNAPSHOT.jar` |
 | `:benchmarks` | **PASS** | JMH 1.37 `runJmh` executed cleanly |
 | `admin-ui/` | **PASS** | `ADMIN_UI_JS_CHECK: PASS` (`node --check`) |
 
@@ -53,8 +53,8 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 5. Build and Test Results
 - **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (exit code `0`).
-- **Unit Test Suite**: **27 passed, 0 failed, 0 skipped** (`:core:test` **22**, `:paper:test` **5**).
-- **Live Server Smoke Test (`Paper 26.4-71-9e5b47f`, `packetevents v2.15.1`, `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`)**: **PASS** (0 errors/exceptions). Real Minecraft client packet-by-packet gameplay and live Folia server remain **NOT TESTED**.
+- **Unit Test Suite**: **30 passed, 0 failed, 0 skipped** (`:core:test` **25**, `:paper:test` **5**).
+- **Live Server Smoke Test (`Paper 26.4-71-9e5b47f`, `packetevents v2.15.1`, `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`)**: **PASS** (`Checks: 13`, 0 errors/exceptions). Real Minecraft client packet-by-packet gameplay and live Folia server remain **NOT TESTED**.
 
 ---
 
@@ -131,5 +131,5 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 16. Final Production-Readiness Assessment
-- **Core Engine & Build Quality**: **PASS** (clean Java 21/25 build, **16 / 16** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
+- **Core Engine & Build Quality**: **PASS** (clean Java 21/25 build, **30 / 30** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
 - **Production Server Readiness**: **PASS (Staging Paper `26.4` + `ViaVersion`/`ViaBackwards` Lifecycle) / NOT TESTED (Real Client `1.8`–`26.4`, Live Folia)** — Ready for controlled alpha testing with real Minecraft clients on Paper `26.4`; **not** yet ready for unattended production release without live client network gameplay and Folia verification.

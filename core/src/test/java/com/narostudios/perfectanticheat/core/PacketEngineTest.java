@@ -666,4 +666,144 @@ class PacketEngineTest {
         assertFalse(timerEvents.isEmpty(), "Sustained 2ms packet cadence (<5ms) should emit ViolationEvent");
         assertTrue(timerEvents.stream().anyMatch(e -> "Network.TimingAnomaly".equals(e.checkName())));
     }
+
+    @Test
+    void aimGcdLinearAimAndWideFovFlagCheatersWhileLegitMouseSensitivityPasses() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        // 1. Legitimate mouse sensitivity quantized pitch/yaw deltas during combat (gcd = 0.0432)
+        UUID legit = UUID.randomUUID();
+        float gcd = 0.0432f;
+        long t = 50_000_000L;
+        long seq = 1L;
+        float yaw = 10.0f;
+        float pitch = 5.0f;
+        engine.process("LegitAim", new PacketFrame(legit, PacketType.ATTACK_ENTITY, t, 0, 64, 0, yaw, pitch, true, false, false, 2.5, seq++));
+        int[] pitchMults = {3, 7, 5, 11, 4, 9, 6, 8};
+        int[] yawMults = {4, 9, 6, 12, 5, 10, 7, 11};
+        for (int i = 0; i < pitchMults.length; i++) {
+            t += 50_000_000L;
+            yaw += yawMults[i] * gcd;
+            pitch += pitchMults[i] * gcd;
+            engine.process("LegitAim", new PacketFrame(legit, PacketType.POSITION_LOOK, t, 0, 64, 0, yaw, pitch, true, false, false, 0.0, seq++));
+        }
+        assertEquals(0.0, engine.violationEngine().currentVl(legit, "Combat.AimAndGcd"),
+                "Legitimate GCD-quantized mouse movement during combat must not flag Combat.AimAndGcd");
+
+        // 2. AimGCD failure streak (non-quantized synthetic pitch deltas during combat)
+        UUID gcdCheater = UUID.randomUUID();
+        long gt = 50_000_000L;
+        long gseq = 1L;
+        float gyaw = 0.0f;
+        float gpitch = 0.0f;
+        engine.process("GcdCheater", new PacketFrame(gcdCheater, PacketType.ATTACK_ENTITY, gt, 0, 64, 0, gyaw, gpitch, true, false, false, 2.6, gseq++));
+        float[] badPitchDeltas = {0.371928f, 0.519283f, 0.612347f, 0.428191f, 0.731829f, 0.291847f, 0.554321f, 0.387654f};
+        for (int i = 0; i < badPitchDeltas.length; i++) {
+            gt += 50_000_000L;
+            gyaw += 2.13f + i * 0.37f;
+            gpitch += badPitchDeltas[i];
+            engine.process("GcdCheater", new PacketFrame(gcdCheater, PacketType.LOOK, gt, 0, 64, 0, gyaw, gpitch, true, false, false, 0.0, gseq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(gcdCheater, "Combat.AimAndGcd") > 0.0,
+                "Non-quantized aimbot pitch deltas during combat should flag Combat.AimAndGcd");
+
+        // 3. Wide-angle / behind-back KillAura FOV (> 70 deg + latency grace)
+        UUID fovCheater = UUID.randomUUID();
+        engine.process("FovCheater", new PacketFrame(fovCheater, PacketType.POSITION_LOOK, 50_000_000L, 0, 64, 0, 0.0f, 0.0f, true, false, false, 0.0, 1L));
+        engine.process("FovCheater", new PacketFrame(fovCheater, PacketType.ATTACK_ENTITY, 100_000_000L, 0, 64, 0, 150.0f, 0.0f, true, false, false, 2.7, 2L));
+        assertTrue(engine.violationEngine().currentVl(fovCheater, "Combat.AimAndGcd") > 0.0,
+                "Behind-back 150-degree KillAura attack should flag Combat.AimAndGcd");
+    }
+
+    @Test
+    void attributeSwapAndMaceDmgFlagWhileLegitSwapAndWindChargeSmashPass() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        // 1. Legitimate weapon switch (> 100ms before attack, no rapid swap-back)
+        UUID legitSwapper = UUID.randomUUID();
+        long lt = 50_000_000L;
+        long lseq = 1L;
+        engine.process("LegitSwap", new PacketFrame(legitSwapper, PacketType.HELD_ITEM_SLOT, lt, 0, 64, 0, 0f, 0f, true, false, false, 0.0, lseq++));
+        lt += 120_000_000L;
+        engine.process("LegitSwap", new PacketFrame(legitSwapper, PacketType.ATTACK_ENTITY, lt, 0, 64, 0, 0f, 0f, true, false, false, 2.5, lseq++));
+        lt += 150_000_000L;
+        engine.process("LegitSwap", new PacketFrame(legitSwapper, PacketType.HELD_ITEM_SLOT, lt, 0, 64, 0, 0f, 0f, true, false, false, 0.0, lseq++));
+        assertEquals(0.0, engine.violationEngine().currentVl(legitSwapper, "Combat.MaceAndSwap"),
+                "Normal weapon switching must not flag Combat.MaceAndSwap");
+
+        // 2. Legitimate Wind Charge + Mace smash (knockbackGrace + > 1.5 block fall distance)
+        UUID windMacer = UUID.randomUUID();
+        EnvironmentContext windChargeEnv = new EnvironmentContext(false, false, false, false, false, true, 20.0);
+        long wt = 50_000_000L;
+        long wseq = 1L;
+        engine.process("WindMacer", new PacketFrame(windMacer, PacketType.POSITION, wt, 0, 72.0, 0, 0f, 0f, false, false, false, 0.0, wseq++), windChargeEnv);
+        wt += 50_000_000L;
+        engine.process("WindMacer", new PacketFrame(windMacer, PacketType.POSITION, wt, 0, 68.0, 0, 0f, 0f, false, false, false, 0.0, wseq++), windChargeEnv);
+        wt += 10_000_000L;
+        engine.process("WindMacer", new PacketFrame(windMacer, PacketType.ATTACK_ENTITY, wt, 0, 67.2, 0, 0f, 45f, false, false, false, 2.6, wseq++), windChargeEnv);
+        assertEquals(0.0, engine.violationEngine().currentVl(windMacer, "Combat.MaceAndSwap"),
+                "Legitimate Wind Charge Mace smash must not flag Combat.MaceAndSwap");
+
+        // 3. AttributeSwap / AutoMaceSwap (< 30ms slot -> attack -> slot-back cycle)
+        UUID swapCheater = UUID.randomUUID();
+        long st = 50_000_000L;
+        long sseq = 1L;
+        for (int i = 0; i < 2; i++) {
+            st += 100_000_000L;
+            engine.process("SwapCheater", new PacketFrame(swapCheater, PacketType.HELD_ITEM_SLOT, st, 0, 64, 0, 0f, 0f, true, false, false, 0.0, sseq++));
+            st += 8_000_000L;
+            engine.process("SwapCheater", new PacketFrame(swapCheater, PacketType.ATTACK_ENTITY, st, 0, 64, 0, 0f, 0f, true, false, false, 2.5, sseq++));
+            st += 8_000_000L;
+            engine.process("SwapCheater", new PacketFrame(swapCheater, PacketType.HELD_ITEM_SLOT, st, 0, 64, 0, 0f, 0f, true, false, false, 0.0, sseq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(swapCheater, "Combat.MaceAndSwap") > 0.0,
+                "Repeated <30ms AttributeSwap cycles should flag Combat.MaceAndSwap");
+    }
+
+    @Test
+    void blinkFakeLagBacktrackAndAutoTotemDetectWhileLegitPasses() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+
+        // 1. Blink / FakeLag (> 450ms movement silence followed by >= 5 rapid packets in < 30ms with large displacement)
+        UUID blinker = UUID.randomUUID();
+        long bt = 50_000_000L;
+        long bseq = 1L;
+        engine.process("Blinker", new PacketFrame(blinker, PacketType.POSITION, bt, 0.0, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, bseq++));
+        bt += 600_000_000L; // 600ms silence
+        for (int i = 1; i <= 5; i++) {
+            bt += 4_000_000L; // 4ms burst intervals
+            engine.process("Blinker", new PacketFrame(blinker, PacketType.POSITION, bt, i * 0.6, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, bseq++));
+        }
+        assertTrue(engine.violationEngine().currentVl(blinker, "Network.FakeLagAndBlink") > 0.0,
+                "Blink/FakeLag >450ms silence + 5-packet burst should flag Network.FakeLagAndBlink");
+
+        // 2. Backtrack RTT jump during combat
+        UUID backtracker = UUID.randomUUID();
+        var btState = engine.stateEngine().getOrCreate(backtracker);
+        long rt = 50_000_000L;
+        long rseq = 1L;
+        engine.process("Backtracker", new PacketFrame(backtracker, PacketType.ATTACK_ENTITY, rt, 0, 64, 0, 0f, 0f, true, false, false, 2.5, rseq++));
+        // Simulate KeepAlive RTT spike from 50ms baseline -> 150ms+
+        btState.registerPendingPing(9001L, rt);
+        engine.process("Backtracker", new PacketFrame(backtracker, PacketType.KEEP_ALIVE_ACK, rt + 550_000_000L, 0, 64, 0, 0f, 0f, true, false, false, 0.0, 9001L));
+        engine.process("Backtracker", new PacketFrame(backtracker, PacketType.ATTACK_ENTITY, rt + 600_000_000L, 0, 64, 0, 0f, 0f, true, false, false, 2.8, rseq++));
+        assertTrue(engine.violationEngine().currentVl(backtracker, "Network.FakeLagAndBlink") > 0.0,
+                "Attacking with anomalous RTT jump should flag Network.FakeLagAndBlink");
+
+        // 3. AutoTotem sub-50ms offhand-swap cadence vs legitimate offhand swap
+        UUID legitTotem = UUID.randomUUID();
+        engine.process("LegitTotem", new PacketFrame(legitTotem, PacketType.OFFHAND_SWAP, 100_000_000L, 0, 64, 0, 0f, 0f, true, false, false, 0.0, 1L));
+        engine.process("LegitTotem", new PacketFrame(legitTotem, PacketType.OFFHAND_SWAP, 250_000_000L, 0, 64, 0, 0f, 0f, true, false, false, 0.0, 2L));
+        assertEquals(0.0, engine.violationEngine().currentVl(legitTotem, "PlayerAction.ScaffoldAndInventory"),
+                "Normal 150ms offhand swap must not flag AutoTotem");
+
+        UUID autoTotem = UUID.randomUUID();
+        long at = 50_000_000L;
+        for (long i = 1; i <= 4; i++) {
+            at += 15_000_000L; // 15ms sub-50ms cadence
+            engine.process("AutoTotemUser", new PacketFrame(autoTotem, PacketType.OFFHAND_SWAP, at, 0, 64, 0, 0f, 0f, true, false, false, 0.0, i));
+        }
+        assertTrue(engine.violationEngine().currentVl(autoTotem, "PlayerAction.ScaffoldAndInventory") > 0.0,
+                "Sub-50ms offhand-swap cadence should flag PlayerAction.ScaffoldAndInventory");
+    }
 }

@@ -12,7 +12,7 @@
 
 Modular packet-level detection, multi-signal evidence correlation, KeepAlive/Ping latency compensation, graduated 3-kicks-to-ban enforcement, deterministic packet replay, and an offline Admin UI — **100% open source (GPL-3.0)**.
 
-[Downloads](#-downloads--requirements) · [Comparison](#-comparison-perfect-anticheat-vs-grimac-vs-vulcan) · [Checks](#-registered-detection-checks-10-checks-across-4-categories) · [Commands](#-configuration--admin-commands) · [Architecture](#-architecture--modules) · [Verification](#-build-test--verification-status)
+[Downloads](#-downloads--requirements) · [Comparison](#-comparison-perfect-anticheat-vs-grimac-vs-vulcan) · [Checks](#-registered-detection-checks-13-checks-across-4-categories) · [Commands](#-configuration--admin-commands) · [Architecture](#-architecture--modules) · [Verification](#-build-test--verification-status)
 
 </div>
 
@@ -48,15 +48,15 @@ An honest, evidence-backed comparison against **GrimAC** and **Vulcan** (see **[
 
 | Dimension | Perfect Anticheat (`0.1.0-SNAPSHOT`) | GrimAC | Vulcan |
 | :--- | :--- | :--- | :--- |
-| **License & Cost** | **100% GNU GPL-3.0, ₹0 / Free** (all 10 checks, replay, and offline admin UI included) | **GPL-3.0 open-source base** (free core; paid subscription planned/used for heuristic/ML checks) | **Closed-source, paid commercial plugin** (per-license purchase on SpigotMC/BuiltByBit) |
+| **License & Cost** | **100% GNU GPL-3.0, ₹0 / Free** (all 13 checks, replay, and offline admin UI included) | **GPL-3.0 open-source base** (free core; paid subscription planned/used for heuristic/ML checks) | **Closed-source, paid commercial plugin** (per-license purchase on SpigotMC/BuiltByBit) |
 | **Architecture & Threading** | **4-module Gradle Kotlin DSL** (`:api`, `:core`, `:paper`, `:benchmarks`) + **PacketEvents `2.15.1`** Netty listener + Paper/Folia `EntityScheduler` / `GlobalRegionScheduler` / `AsyncScheduler` | **PacketEvents** Netty packet pipeline + full movement simulation engine; Folia-aware | **Bukkit/Spigot event + PacketEvents** hybrid listener architecture |
-| **Detection & Anti-FP Design** | **10 checks across 4 categories** + multi-signal correlation (`min-correlated-confidence: 0.70`, `min-correlated-signals: 2`), KeepAlive/Ping latency compensation, TPS/MSPT gates, ice/slime/climbable/liquid/elytra/knockback grace, ViaVersion margins | **Full client-physics movement prediction** (1:1 simulation) + combat/world checks; extensive real-world false-positive tuning | **Traditional rule/threshold checks** (combat, movement, player) tuned for broad Bukkit/Spigot compatibility |
+| **Detection & Anti-FP Design** | **13 checks across 4 categories** + multi-signal correlation (`min-correlated-confidence: 0.70`, `min-correlated-signals: 2`), KeepAlive/Ping latency compensation, TPS/MSPT gates, ice/slime/climbable/liquid/elytra/knockback grace, ViaVersion margins | **Full client-physics movement prediction** (1:1 simulation) + combat/world checks; extensive real-world false-positive tuning | **Traditional rule/threshold checks** (combat, movement, player) tuned for broad Bukkit/Spigot compatibility |
 | **Enforcement & Admin UX** | **Graduated `3 kicks = automatic ban`** (`punishments.yml`), per-check `max-vl`/`setback`/`punish`/`experimental`, 72-col ASCII console logo, chat protection banner, `/perfectac` (`reload`, `alerts`, `checks`, `kicks`, `resetkicks`, `profile`, `status`, `export`), offline `admin-ui/index.html` | Configurable VL/alert/punishment commands via config; standard `/grim` admin commands | Configurable VL/alert/punishment commands + GUI menus via `/vulcan` |
-| **Live Production Maturity** | **Early (`0.1.0-SNAPSHOT`)**: 27 unit tests pass, Paper `26.4` smoke test passes; **live client gameplay & live Folia execution NOT TESTED** | **Battle-tested**: years of live 1.8–26.x production soak testing + built-in Geyser/Bedrock exemption | **Battle-tested**: years of commercial Spigot/Paper production deployment |
+| **Live Production Maturity** | **Early (`0.1.0-SNAPSHOT`)**: 30 unit tests pass, Paper `26.4` smoke test passes (`Checks: 13`); **live client gameplay & live Folia execution NOT TESTED** | **Battle-tested**: years of live 1.8–26.x production soak testing + built-in Geyser/Bedrock exemption | **Battle-tested**: years of commercial Spigot/Paper production deployment |
 
 ---
 
-## Registered Detection Checks (10 Checks Across 4 Categories)
+## Registered Detection Checks (13 Checks Across 4 Categories)
 
 | Category | Check ID | Description |
 | :--- | :--- | :--- |
@@ -64,12 +64,15 @@ An honest, evidence-backed comparison against **GrimAC** and **Vulcan** (see **[
 | **Combat** | `Combat.AutoClicker` | Attack cadence & CPS anomaly detection |
 | **Combat** | `Combat.Velocity` | Anti-knockback (Anti-KB) vertical/horizontal response verification |
 | **Combat** | `Combat.Criticals` | Packet-level critical-hit spoofing detection |
+| **Combat** | `Combat.AimAndGcd` | Aimbot / KillAura GCD quantization & snap-rotation analysis |
+| **Combat** | `Combat.MaceAndSwap` | Mace smash exploit & rapid attribute/totem swap detection |
 | **Movement** | `Movement.Fly` | Air-hover, vertical motion, and gravity-prediction checks |
 | **Movement** | `Movement.Speed` | Ice/speed/knockback/TPS-aware horizontal movement validation |
 | **Movement** | `Movement.NoFallJesus` | Fall-damage spoofing and liquid-walking checks |
-| **Player Action** | `PlayerAction.ScaffoldAndInventory` | Scaffold, Tower, FastPlace, FastBreak, and InventoryMove detection |
+| **Player Action** | `PlayerAction.ScaffoldAndInventory` | Scaffold, Tower, FastPlace, FastBreak, InventoryMove, `AutoTotem`, and `ChestStealer` detection |
 | **Network** | `Network.ProtocolSequence` | `NaN`/`±Infinity` guard and out-of-order packet sequence validation |
 | **Network** | `Network.TimingAnomaly` | Timer burst and packet-rate anomaly detection |
+| **Network** | `Network.FakeLagAndBlink` | FakeLag / Blink packet-withholding & burst-release detection |
 
 ---
 
@@ -124,8 +127,8 @@ gradle :benchmarks:runJmh --no-daemon
 
 | Verification Area | Status | Details |
 | :--- | :--- | :--- |
-| **Unit Tests** | **PASS (27 / 27)** | `27 passed, 0 failed, 0 skipped` (`:core:test` 22, `:paper:test` 5) |
-| **Server Smoke Test** | **PASS** | Verified on `Paper 26.4-71-9e5b47f` with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2` (0 errors/exceptions) |
+| **Unit Tests** | **PASS (30 / 30)** | `30 passed, 0 failed, 0 skipped` (`:core:test` 25, `:paper:test` 5) |
+| **Server Smoke Test** | **PASS** | Verified on `Paper 26.4-71-9e5b47f` (`Checks: 13`) with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2` (0 errors/exceptions) |
 | **Live Client Gameplay** | **NOT TESTED** | Real Minecraft client packet-by-packet gameplay & hacked-client false-positive soak testing have not yet been executed |
 | **Live Folia Execution** | **NOT TESTED** | `folia-supported: true` and Folia schedulers are implemented, but live multi-region Folia server execution has not yet been tested |
 

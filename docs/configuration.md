@@ -61,11 +61,14 @@ Every registered check supports `enabled`, `max-vl`, `setback`, `punish` (`kick`
 | Combat | `Combat.AutoClicker` | `checks.combat.auto-clicker` | `10.0` / `false` / `kick` / `false` / `0.30` | `max-cps: 20` |
 | Combat | `Combat.Velocity` | `checks.combat.velocity` | `10.0` / `false` / `kick` / `false` / `0.25` | — |
 | Combat | `Combat.Criticals` | `checks.combat.criticals` | `10.0` / `false` / `kick` / `false` / `0.25` | — |
+| Combat | `Combat.AimAndGcd` | `checks.combat.aim-and-gcd` | `12.0` / `false` / `kick` / `false` / `0.25` | — |
+| Combat | `Combat.MaceAndSwap` | `checks.combat.mace-and-swap` | `8.0` / `false` / `kick` / `false` / `0.25` | — |
 | Movement | `Movement.Fly` | `checks.movement.fly` | `10.0` / `true` / `kick` / `false` / `0.25` | — |
 | Movement | `Movement.Speed` | `checks.movement.speed` | `12.0` / `true` / `kick` / `false` / `0.25` | `max-horizontal-speed-per-tick: 0.72` |
 | Movement | `Movement.NoFallJesus` | `checks.movement.nofall-and-jesus` | `10.0` / `true` / `kick` / `false` / `0.25` | — |
 | Network | `Network.ProtocolSequence` | `checks.network.protocol-sequence` | `8.0` / `true` / `kick` / `false` / `0.35` | — |
 | Network | `Network.TimingAnomaly` | `checks.network.timing-anomaly` | `12.0` / `true` / `kick` / `true` / `0.25` | — |
+| Network | `Network.FakeLagAndBlink` | `checks.network.fake-lag-and-blink` | `10.0` / `true` / `kick` / `false` / `0.25` | — |
 | Player Action | `PlayerAction.ScaffoldAndInventory` | `checks.player-action.scaffold-and-inventory` | `10.0` / `true` / `kick` / `true` / `0.25` | — |
 
 ## Diagnostics (`diagnostics`)

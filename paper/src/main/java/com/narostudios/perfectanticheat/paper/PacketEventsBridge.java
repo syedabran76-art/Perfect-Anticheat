@@ -7,8 +7,10 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Client;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
+import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientKeepAlive;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
@@ -177,10 +179,17 @@ public final class PacketEventsBridge extends PacketListenerAbstract {
             return new PacketFrame(playerId, PacketType.BLOCK_PLACE, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.PLAYER_DIGGING) {
-            return new PacketFrame(playerId, PacketType.BLOCK_DIG, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+            WrapperPlayClientPlayerDigging digging = new WrapperPlayClientPlayerDigging(event);
+            PacketType mapped = digging.getAction() == DiggingAction.SWAP_ITEM_WITH_OFFHAND
+                    ? PacketType.OFFHAND_SWAP
+                    : PacketType.BLOCK_DIG;
+            return new PacketFrame(playerId, mapped, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+        }
+        if (type == Client.HELD_ITEM_CHANGE) {
+            return new PacketFrame(playerId, PacketType.HELD_ITEM_SLOT, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.CLICK_WINDOW) {
-            return new PacketFrame(playerId, PacketType.INVENTORY_ACTION, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+            return new PacketFrame(playerId, PacketType.INVENTORY_CLICK, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();

@@ -10,11 +10,11 @@ An honest, evidence-backed comparison of **Perfect Anticheat** against **GrimAC*
 
 | Dimension | Perfect Anticheat (`0.1.0-SNAPSHOT`) | GrimAC | Vulcan |
 | :--- | :--- | :--- | :--- |
-| **License & Cost** | **100% GNU GPL-3.0, ₹0 / Free** (all 10 checks, replay, and offline admin UI included) | **GPL-3.0 open-source base** (free core; paid subscription planned/used for heuristic/ML checks) | **Closed-source, paid commercial plugin** (per-license purchase on SpigotMC/BuiltByBit) |
+| **License & Cost** | **100% GNU GPL-3.0, ₹0 / Free** (all 13 checks, replay, and offline admin UI included) | **GPL-3.0 open-source base** (free core; paid subscription planned/used for heuristic/ML checks) | **Closed-source, paid commercial plugin** (per-license purchase on SpigotMC/BuiltByBit) |
 | **Architecture & Threading** | **4-module Gradle Kotlin DSL** (`:api`, `:core`, `:paper`, `:benchmarks`) + **PacketEvents `2.15.1`** Netty listener + Paper/Folia `EntityScheduler` / `GlobalRegionScheduler` / `AsyncScheduler` | **PacketEvents** Netty packet pipeline + full movement simulation engine; Folia-aware | **Bukkit/Spigot event + PacketEvents** hybrid listener architecture |
-| **Detection & Anti-FP Design** | **10 checks across 4 categories** + multi-signal correlation (`min-correlated-confidence: 0.70`, `min-correlated-signals: 2`), KeepAlive/Ping latency compensation, TPS/MSPT gates, ice/slime/climbable/liquid/elytra/knockback grace, ViaVersion margins | **Full client-physics movement prediction** (1:1 simulation) + combat/world checks; extensive real-world false-positive tuning | **Traditional rule/threshold checks** (combat, movement, player) tuned for broad Bukkit/Spigot compatibility |
+| **Detection & Anti-FP Design** | **13 checks across 4 categories** + multi-signal correlation (`min-correlated-confidence: 0.70`, `min-correlated-signals: 2`), KeepAlive/Ping latency compensation, TPS/MSPT gates, ice/slime/climbable/liquid/elytra/knockback grace, ViaVersion margins | **Full client-physics movement prediction** (1:1 simulation) + combat/world checks; extensive real-world false-positive tuning | **Traditional rule/threshold checks** (combat, movement, player) tuned for broad Bukkit/Spigot compatibility |
 | **Enforcement & Admin UX** | **Graduated `3 kicks = automatic ban`** (`punishments.yml`), per-check `max-vl`/`setback`/`punish`/`experimental`, 72-col ASCII console logo, chat protection banner, `/perfectac` (`reload`, `alerts`, `checks`, `kicks`, `resetkicks`, `profile`, `status`, `export`), offline `admin-ui/index.html` | Configurable VL/alert/punishment commands via config; standard `/grim` admin commands | Configurable VL/alert/punishment commands + GUI menus via `/vulcan` |
-| **Live Production Maturity** | **Early (`0.1.0-SNAPSHOT`)**: 27 unit tests pass, Paper `26.4` smoke test passes; **live client gameplay & live Folia execution NOT TESTED** | **Battle-tested**: years of live 1.8–26.x production soak testing + built-in Geyser/Bedrock exemption | **Battle-tested**: years of commercial Spigot/Paper production deployment |
+| **Live Production Maturity** | **Early (`0.1.0-SNAPSHOT`)**: 30 unit tests pass, Paper `26.4` smoke test passes (`Checks: 13`); **live client gameplay & live Folia execution NOT TESTED** | **Battle-tested**: years of live 1.8–26.x production soak testing + built-in Geyser/Bedrock exemption | **Battle-tested**: years of commercial Spigot/Paper production deployment |
 
 ---
 
@@ -57,21 +57,24 @@ An honest, evidence-backed comparison of **Perfect Anticheat** against **GrimAC*
 ## 3. Detection & Anti-False-Positive Design
 
 ### Perfect Anticheat
-- **10 Registered Checks Across 4 Categories** (from `config.yml` & `README.md`):
-  - **Combat (4):**
+- **13 Registered Checks Across 4 Categories** (from `config.yml` & `README.md`):
+  - **Combat (6):**
     - `Combat.ReachAndAura` — Raycast reach (`max-reach-blocks: 3.15`) & hit-angle / aura detection
     - `Combat.AutoClicker` — Attack cadence & CPS anomaly detection (`max-cps: 20`)
     - `Combat.Velocity` — Anti-knockback vertical/horizontal response verification
     - `Combat.Criticals` — Packet-level critical-hit spoofing detection
+    - `Combat.AimAndGcd` — Aimbot / KillAura GCD quantization & snap-rotation analysis
+    - `Combat.MaceAndSwap` — Mace smash exploit & rapid attribute/totem swap detection
   - **Movement (3):**
     - `Movement.Fly` — Air-hover, vertical motion, and gravity-prediction checks
     - `Movement.Speed` — Ice/speed/knockback/TPS-aware horizontal movement validation (`max-horizontal-speed-per-tick: 0.72`)
     - `Movement.NoFallJesus` — Fall-damage spoofing and liquid-walking checks
   - **Player Action (1, `experimental: true`):**
-    - `PlayerAction.ScaffoldAndInventory` — Scaffold, Tower, FastPlace, FastBreak, and InventoryMove detection
-  - **Network (2):**
+    - `PlayerAction.ScaffoldAndInventory` — Scaffold, Tower, FastPlace, FastBreak, InventoryMove, `AutoTotem`, and `ChestStealer` detection
+  - **Network (3):**
     - `Network.ProtocolSequence` — `NaN`/`±Infinity` guard and out-of-order packet sequence validation
     - `Network.TimingAnomaly` (`experimental: true`) — Timer burst and packet-rate anomaly detection
+    - `Network.FakeLagAndBlink` — FakeLag / Blink packet-withholding & burst-release detection
 - **Multi-Signal Evidence Correlation (`EvidenceCorrelator`):**
   - Requires `min-correlated-confidence: 0.70` and `min-correlated-signals: 2` before escalating to punishments, while alerts trigger at `alerts.min-confidence: 0.55`.
   - Experimental checks (`allow-experimental-punish: false` by default) cannot trigger kicks/bans unless explicitly enabled by an admin.
@@ -109,7 +112,7 @@ An honest, evidence-backed comparison of **Perfect Anticheat** against **GrimAC*
 To help server owners make an informed decision, here is an unfiltered assessment of where **Perfect Anticheat** stands today versus **GrimAC** and **Vulcan**:
 
 1. **Live Client Gameplay Verification (Gap):**
-   - Perfect Anticheat passes **27 unit tests** (`:core:test` 22, `:paper:test` 5) and a **Paper `26.4-71-9e5b47f` server smoke test** (with `PacketEvents 2.15.1`, `ViaVersion 5.13.2`, `ViaBackwards 5.13.2`, 0 errors/exceptions).
+   - Perfect Anticheat passes **30 unit tests** (`:core:test` 25, `:paper:test` 5) and a **Paper `26.4-71-9e5b47f` server smoke test** (`Checks: 13`, with `PacketEvents 2.15.1`, `ViaVersion 5.13.2`, `ViaBackwards 5.13.2`, 0 errors/exceptions).
    - However, **live Minecraft client packet-by-packet gameplay testing** (real players joining, PvPing, triggering edge-case blocks/vehicles/enchantments, and validating false-positive rates against real hacked clients) is currently **`NOT TESTED`**.
    - By contrast, **GrimAC** and **Vulcan** have years of battle-tested production soak testing across thousands of live servers.
 2. **Live Folia Execution (Gap):**
