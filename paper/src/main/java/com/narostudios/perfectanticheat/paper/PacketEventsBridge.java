@@ -88,6 +88,9 @@ public final class PacketEventsBridge extends PacketListenerAbstract {
             );
             EnvironmentContext env = environmentSampler.environmentFor(playerId);
             packetEngine.process(name, velFrame, env);
+        } else if (event.getPacketType() == Server.PLAYER_POSITION_AND_LOOK) {
+            environmentSampler.markJoinOrTeleportGrace(playerId, PaperEnvironmentSampler.JOIN_OR_TELEPORT_GRACE_NANOS);
+            punishmentManager.clearSafePosition(playerId);
         }
     }
 
@@ -155,6 +158,9 @@ public final class PacketEventsBridge extends PacketListenerAbstract {
 
         if (WrapperPlayClientPlayerFlying.isFlying(type)) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            if (!flying.hasPositionChanged() && prev == null) {
+                return null;
+            }
             double x = flying.hasPositionChanged() ? flying.getLocation().getX() : px;
             double y = flying.hasPositionChanged() ? flying.getLocation().getY() : py;
             double z = flying.hasPositionChanged() ? flying.getLocation().getZ() : pz;
@@ -175,8 +181,11 @@ public final class PacketEventsBridge extends PacketListenerAbstract {
                     : 0.0;
             return new PacketFrame(playerId, PacketType.ATTACK_ENTITY, now, px, py, pz, pyaw, ppitch, pground, inLiquid, gliding, targetDistance, state.nextSequenceId());
         }
-        if (type == Client.PLAYER_BLOCK_PLACEMENT || type == Client.USE_ITEM) {
+        if (type == Client.PLAYER_BLOCK_PLACEMENT) {
             return new PacketFrame(playerId, PacketType.BLOCK_PLACE, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
+        }
+        if (type == Client.USE_ITEM) {
+            return new PacketFrame(playerId, PacketType.USE_ITEM, now, px, py, pz, pyaw, ppitch, pground, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging digging = new WrapperPlayClientPlayerDigging(event);
@@ -193,11 +202,13 @@ public final class PacketEventsBridge extends PacketListenerAbstract {
         }
         if (type == Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();
-            return new PacketFrame(playerId, PacketType.KEEP_ALIVE_ACK, now, 0.0, 0.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, id);
+            state.completePendingPing(id, now);
+            return new PacketFrame(playerId, PacketType.KEEP_ALIVE_ACK, now, 0.0, 0.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, state.nextSequenceId());
         }
         if (type == Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
-            return new PacketFrame(playerId, PacketType.PING_ACK, now, 0.0, 0.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, id);
+            state.completePendingPing(id, now);
+            return new PacketFrame(playerId, PacketType.PING_ACK, now, 0.0, 0.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, state.nextSequenceId());
         }
         return null;
     }

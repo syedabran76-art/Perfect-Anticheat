@@ -12,12 +12,16 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 
+import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,9 +30,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * volatile snapshots so Netty packet threads never invoke blocking Bukkit world APIs.
  */
 public final class PaperEnvironmentSampler implements Listener {
+    public static final long JOIN_OR_TELEPORT_GRACE_NANOS = 2_500_000_000L;
     private static final long KNOCKBACK_GRACE_NANOS = 1_500_000_000L;
     private static final long ENTITY_BOUNDS_TTL_NANOS = 5_000_000_000L;
     private static final double NEARBY_ENTITY_RADIUS = 8.0;
+
+    private static volatile boolean floodgateUnavailable;
+    private static volatile Method floodgateGetInstanceMethod;
+    private static volatile Method floodgateIsPlayerMethod;
 
     public record EntityBounds(
             double minX,
@@ -72,6 +81,8 @@ public final class PaperEnvironmentSampler implements Listener {
         private volatile double eyeHeight = 1.62;
         private volatile int clientProtocolVersion = EnvironmentContext.LATEST_PROTOCOL_VERSION;
         private volatile long lastKnockbackNanos;
+        private volatile long joinOrTeleportGraceUntilNanos;
+        private volatile boolean bedrockClient;
     }
 
     private final Plugin plugin;
@@ -90,7 +101,7 @@ public final class PaperEnvironmentSampler implements Listener {
 
     public void startSampling(Player player) {
         UUID playerId = player.getUniqueId();
-        playerCaches.computeIfAbsent(playerId, id -> new PlayerStateCache());
+        getOrCreateCache(playerId);
         player.getScheduler().runAtFixedRate(
                 plugin,
                 task -> samplePlayer(player),
@@ -102,7 +113,23 @@ public final class PaperEnvironmentSampler implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
+        markJoinOrTeleportGrace(event.getPlayer().getUniqueId(), JOIN_OR_TELEPORT_GRACE_NANOS);
         startSampling(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        markJoinOrTeleportGrace(event.getPlayer().getUniqueId(), JOIN_OR_TELEPORT_GRACE_NANOS);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        markJoinOrTeleportGrace(event.getPlayer().getUniqueId(), JOIN_OR_TELEPORT_GRACE_NANOS);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        markJoinOrTeleportGrace(event.getPlayer().getUniqueId(), JOIN_OR_TELEPORT_GRACE_NANOS);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -122,8 +149,31 @@ public final class PaperEnvironmentSampler implements Listener {
         entityBoundsCache.remove(event.getEntity().getEntityId());
     }
 
+    public void markJoinOrTeleportGrace(UUID playerId, long durationNanos) {
+        if (playerId == null || durationNanos <= 0L) {
+            return;
+        }
+        long until = System.nanoTime() + durationNanos;
+        if (until == 0L) {
+            until = 1L;
+        }
+        PlayerStateCache cache = getOrCreateCache(playerId);
+        long prev = cache.joinOrTeleportGraceUntilNanos;
+        if (prev == 0L || (until - prev) > 0L) {
+            cache.joinOrTeleportGraceUntilNanos = until;
+        }
+    }
+
+    public boolean isInJoinOrTeleportGrace(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        PlayerStateCache cache = playerCaches.get(playerId);
+        return cache != null && isJoinOrTeleportGraceActive(cache.joinOrTeleportGraceUntilNanos, System.nanoTime());
+    }
+
     public void recordKnockback(UUID playerId) {
-        PlayerStateCache cache = playerCaches.computeIfAbsent(playerId, id -> new PlayerStateCache());
+        PlayerStateCache cache = getOrCreateCache(playerId);
         cache.lastKnockbackNanos = System.nanoTime();
     }
 
@@ -131,10 +181,18 @@ public final class PaperEnvironmentSampler implements Listener {
         if (protocolVersion <= 0) {
             return;
         }
-        PlayerStateCache cache = playerCaches.computeIfAbsent(playerId, id -> new PlayerStateCache());
+        PlayerStateCache cache = getOrCreateCache(playerId);
         if (cache.clientProtocolVersion != protocolVersion) {
             cache.clientProtocolVersion = protocolVersion;
         }
+    }
+
+    private PlayerStateCache getOrCreateCache(UUID playerId) {
+        return playerCaches.computeIfAbsent(playerId, id -> {
+            PlayerStateCache cache = new PlayerStateCache();
+            cache.bedrockClient = detectBedrockPlayer(id);
+            return cache;
+        });
     }
 
     /**
@@ -145,7 +203,7 @@ public final class PaperEnvironmentSampler implements Listener {
             return;
         }
         UUID playerId = player.getUniqueId();
-        PlayerStateCache cache = playerCaches.computeIfAbsent(playerId, id -> new PlayerStateCache());
+        PlayerStateCache cache = getOrCreateCache(playerId);
         long nowNanos = System.nanoTime();
 
         Location loc = player.getLocation();
@@ -166,6 +224,8 @@ public final class PaperEnvironmentSampler implements Listener {
         boolean hasSpeed = player.hasPotionEffect(PotionEffectType.SPEED);
         boolean hasJumpBoost = player.hasPotionEffect(PotionEffectType.JUMP_BOOST);
         boolean knockbackGrace = isKnockbackActive(cache.lastKnockbackNanos, nowNanos);
+        boolean joinOrTeleportGrace = isJoinOrTeleportGraceActive(cache.joinOrTeleportGraceUntilNanos, nowNanos);
+        boolean bedrockClient = cache.bedrockClient;
 
         double rawTps = 20.0;
         try {
@@ -190,7 +250,9 @@ public final class PaperEnvironmentSampler implements Listener {
                 hasJumpBoost,
                 knockbackGrace,
                 serverTps,
-                cache.clientProtocolVersion
+                cache.clientProtocolVersion,
+                joinOrTeleportGrace,
+                bedrockClient
         );
 
         entityBoundsCache.put(player.getEntityId(), EntityBounds.from(player.getBoundingBox(), nowNanos));
@@ -204,10 +266,16 @@ public final class PaperEnvironmentSampler implements Listener {
         if (cache == null) {
             return EnvironmentContext.NORMAL;
         }
+        long nowNanos = System.nanoTime();
         EnvironmentContext ctx = cache.context;
-        boolean activeKb = isKnockbackActive(cache.lastKnockbackNanos, System.nanoTime());
+        boolean activeKb = isKnockbackActive(cache.lastKnockbackNanos, nowNanos);
+        boolean activeGrace = isJoinOrTeleportGraceActive(cache.joinOrTeleportGraceUntilNanos, nowNanos);
         int protocolVersion = cache.clientProtocolVersion;
-        if (ctx.knockbackGrace() == activeKb && ctx.clientProtocolVersion() == protocolVersion) {
+        boolean bedrockClient = cache.bedrockClient;
+        if (ctx.knockbackGrace() == activeKb
+                && ctx.clientProtocolVersion() == protocolVersion
+                && ctx.joinOrTeleportGrace() == activeGrace
+                && ctx.bedrockClient() == bedrockClient) {
             return ctx;
         }
         return new EnvironmentContext(
@@ -218,7 +286,9 @@ public final class PaperEnvironmentSampler implements Listener {
                 ctx.hasJumpBoost(),
                 activeKb,
                 ctx.serverTps(),
-                protocolVersion
+                protocolVersion,
+                activeGrace,
+                bedrockClient
         );
     }
 
@@ -274,5 +344,43 @@ public final class PaperEnvironmentSampler implements Listener {
 
     private static boolean isKnockbackActive(long lastKnockbackNanos, long nowNanos) {
         return lastKnockbackNanos != 0L && (nowNanos - lastKnockbackNanos) <= KNOCKBACK_GRACE_NANOS;
+    }
+
+    private static boolean isJoinOrTeleportGraceActive(long untilNanos, long nowNanos) {
+        return untilNanos != 0L && (untilNanos - nowNanos) > 0L;
+    }
+
+    private static boolean detectBedrockPlayer(UUID playerId) {
+        if (playerId == null || floodgateUnavailable) {
+            return false;
+        }
+        try {
+            Method getInstance = floodgateGetInstanceMethod;
+            Method isPlayer = floodgateIsPlayerMethod;
+            if (getInstance == null || isPlayer == null) {
+                synchronized (PaperEnvironmentSampler.class) {
+                    if (floodgateUnavailable) {
+                        return false;
+                    }
+                    if (floodgateGetInstanceMethod == null || floodgateIsPlayerMethod == null) {
+                        Class<?> apiClass = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+                        floodgateGetInstanceMethod = apiClass.getMethod("getInstance");
+                        floodgateIsPlayerMethod = apiClass.getMethod("isFloodgatePlayer", UUID.class);
+                    }
+                    getInstance = floodgateGetInstanceMethod;
+                    isPlayer = floodgateIsPlayerMethod;
+                }
+            }
+            Object instance = getInstance.invoke(null);
+            if (instance == null) {
+                return false;
+            }
+            return Boolean.TRUE.equals(isPlayer.invoke(instance, playerId));
+        } catch (ClassNotFoundException ex) {
+            floodgateUnavailable = true;
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }

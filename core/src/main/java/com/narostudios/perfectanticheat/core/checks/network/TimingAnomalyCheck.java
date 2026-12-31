@@ -50,13 +50,21 @@ public final class TimingAnomalyCheck implements Check {
             return CheckResult.PASS;
         }
         EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+        if (safeEnv.joinOrTeleportGrace()) {
+            AtomicInteger counter = translatedBurstCounts.get(current.playerId());
+            if (counter != null) {
+                counter.set(0);
+            }
+            return CheckResult.PASS;
+        }
         long dtNanos = current.timestampNanos() - previous.timestampNanos();
         if (dtNanos >= 0 && dtNanos < 5_000_000L && estimatedRttMs < 150.0) {
-            if (safeEnv.isLegacy18Client() || safeEnv.isPre121Client()) {
+            if (safeEnv.bedrockClient() || safeEnv.isLegacy18Client() || safeEnv.isPre121Client()) {
+                int maxBurst = safeEnv.bedrockClient() ? 10 : 4;
                 int burst = translatedBurstCounts
                         .computeIfAbsent(current.playerId(), id -> new AtomicInteger(0))
                         .incrementAndGet();
-                if (burst < 4) {
+                if (burst < maxBurst) {
                     return CheckResult.PASS;
                 }
             }

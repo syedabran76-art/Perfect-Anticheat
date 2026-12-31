@@ -806,4 +806,108 @@ class PacketEngineTest {
         assertTrue(engine.violationEngine().currentVl(autoTotem, "PlayerAction.ScaffoldAndInventory") > 0.0,
                 "Sub-50ms offhand-swap cadence should flag PlayerAction.ScaffoldAndInventory");
     }
+
+    @Test
+    void p0JoinKeepAliveHugeSequenceIdDoesNotFalseFlagProtocolSequence() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        long t = 50_000_000L;
+
+        int violations = 0;
+        violations += engine.process("Joiner", new PacketFrame(
+                player, PacketType.POSITION_LOOK, t, 0.0, 64.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, 1L
+        )).size();
+
+        t += 50_000_000L;
+        violations += engine.process("Joiner", new PacketFrame(
+                player, PacketType.KEEP_ALIVE_ACK, t, 0.0, 64.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, 1767179831000L
+        )).size();
+
+        t += 50_000_000L;
+        violations += engine.process("Joiner", new PacketFrame(
+                player, PacketType.PING_ACK, t, 0.0, 64.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, 1767179831001L
+        )).size();
+
+        for (int i = 2; i <= 10; i++) {
+            t += 50_000_000L;
+            violations += engine.process("Joiner", new PacketFrame(
+                    player, PacketType.POSITION_LOOK, t, i * 0.25, 64.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, i
+            )).size();
+        }
+
+        assertEquals(0, violations, "KEEP_ALIVE_ACK/PING_ACK with epoch-millis sequenceId must not poison ProtocolSequenceCheck");
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Network.ProtocolSequence"));
+    }
+
+    @Test
+    void p0JoinOrTeleportGraceSuppressesTeleportJumpFalsePositives() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext tpEnv = new EnvironmentContext(
+                false, false, false, false, false, false, 20.0, EnvironmentContext.LATEST_PROTOCOL_VERSION, true, false
+        );
+
+        int violations = 0;
+        violations += engine.process("Teleporter", new PacketFrame(
+                player, PacketType.POSITION_LOOK, 50_000_000L, 0.0, 64.0, 0.0, 0.0f, 0.0f, true, false, false, 0.0, 1L
+        )).size();
+
+        // Large teleport jump + burst while joinOrTeleportGrace = true
+        violations += engine.process("Teleporter", new PacketFrame(
+                player, PacketType.POSITION_LOOK, 51_000_000L, 500.0, 120.0, -300.0, 90.0f, 0.0f, false, false, false, 0.0, 2L
+        ), tpEnv).size();
+
+        // Normal movement right after teleport should compare against new position with 0 violations
+        violations += engine.process("Teleporter", new PacketFrame(
+                player, PacketType.POSITION_LOOK, 101_000_000L, 500.2, 120.0, -300.0, 90.0f, 0.0f, true, false, false, 0.0, 3L
+        )).size();
+
+        assertEquals(0, violations, "joinOrTeleportGrace = true must suppress teleport jump false positives");
+    }
+
+    @Test
+    void p0BedrockClientPitchEpsilonAndBurstPacketsDoNotFalseFlag() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext bedrockEnv = new EnvironmentContext(
+                false, false, false, false, false, false, 20.0, EnvironmentContext.LATEST_PROTOCOL_VERSION, false, true
+        );
+
+        int violations = 0;
+        long t = 50_000_000L;
+        long seq = 1L;
+        violations += engine.process("BedrockPlayer", new PacketFrame(
+                player, PacketType.POSITION_LOOK, t, 0.0, 64.0, 0.0, 0.0f, -90.0001f, true, false, false, 0.0, seq++
+        ), bedrockEnv).size();
+
+        // Bedrock/Geyser packet bundling burst (6 packets at 1ms intervals)
+        for (int i = 1; i <= 6; i++) {
+            t += 1_000_000L;
+            violations += engine.process("BedrockPlayer", new PacketFrame(
+                    player, PacketType.POSITION_LOOK, t, i * 0.20, 64.0, 0.0, 0.0f, -90.0001f, true, false, false, 0.0, seq++
+            ), bedrockEnv).size();
+        }
+
+        assertEquals(0, violations,
+                "Bedrock client with pitch -90.0001f and burst packets must produce 0 violations: " + engine.violationEngine().recentAlerts());
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Network.ProtocolSequence"));
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Network.TimingAnomaly"));
+    }
+
+    @Test
+    void p0UseItemLookingStraightUpDoesNotFalseFlagPlayerAction() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+
+        int violations = 0;
+        violations += engine.process("TridentPlayer", new PacketFrame(
+                player, PacketType.POSITION_LOOK, 50_000_000L, 0.0, 64.0, 0.0, 0.0f, -90.0f, false, false, false, 0.0, 1L
+        )).size();
+        violations += engine.process("TridentPlayer", new PacketFrame(
+                player, PacketType.USE_ITEM, 100_000_000L, 0.0, 64.0, 0.0, 0.0f, -90.0f, false, false, false, 0.0, 2L
+        )).size();
+
+        assertEquals(0, violations, "USE_ITEM while looking straight up (pitch = -90f) must produce 0 violations");
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "PlayerAction.ScaffoldAndInventory"));
+    }
 }

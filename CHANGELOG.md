@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0-alpha.3] — 2026-12-31
+### Fixed
+- **P0 Join & Geyser/Bedrock Hotfix**:
+  - Isolated `KEEP_ALIVE_ACK` / `PING_ACK` sequence handling so `Network.ProtocolSequence` no longer triggers false-positive join bans.
+  - Prevented `(0,0,0)` origin false positives on initial spawn / dimension transitions and separated `USE_ITEM` packet classification.
+  - Added a `2.5s` `joinOrTeleportGrace` window across movement/network checks (`FlyCheck`, `SpeedCheck`, `FakeLagAndBlinkCheck`, `TimingAnomalyCheck`).
+  - Added Floodgate/Bedrock runtime tolerance in `PaperEnvironmentSampler` and `EnvironmentContext`.
+  - Enforced atomic punishment cooldown in `PunishmentManager`.
+### Verification
+- Expanded unit test suite to **35 passed, 0 failed, 0 skipped** (`:core:test` & `:paper:test`).
+- Verified live Paper `26.4-71-9e5b47f` smoke test (`Checks: 13`, 0 errors/exceptions; real Minecraft client packet-by-packet gameplay and live Folia execution remain **NOT TESTED**).
+
 ## [0.1.0-alpha.2] — 2026-12-31
 ### Added
 - **13 Registered Checks across 4 Categories**:

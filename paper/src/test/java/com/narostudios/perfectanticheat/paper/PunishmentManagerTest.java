@@ -222,4 +222,26 @@ class PunishmentManagerTest {
         assertEquals(0, pm.getKicks(playerId));
         assertTrue(DISPATCHED_COMMANDS.isEmpty());
     }
+
+    @Test
+    void joinOrTeleportGraceSuppressesPunishment() throws Exception {
+        PaperConfig cfg = loadDefaultPaperConfig();
+        UUID playerId = UUID.randomUUID();
+        PunishmentManager pm = new PunishmentManager(mockPlugin(), cfg);
+
+        EnvironmentContext graceEnv = new EnvironmentContext(
+                false, false, false, false, false, false,
+                20.0, EnvironmentContext.LATEST_PROTOCOL_VERSION, true, false
+        );
+
+        pm.handleViolations(
+                playerId,
+                "Joiner1",
+                List.of(eligibleEvent(playerId, "Joiner1", "Network.ProtocolSequence", false, 0.99)),
+                graceEnv,
+                25.0
+        );
+        assertEquals(0, pm.getKicks(playerId), "joinOrTeleportGrace must suppress kick punishment");
+        assertTrue(DISPATCHED_COMMANDS.isEmpty(), "joinOrTeleportGrace must suppress ban command dispatch");
+    }
 }

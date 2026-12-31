@@ -26,14 +26,14 @@ public final class ProtocolSequenceCheck implements Check {
         if (!current.hasFiniteCoordinates()) {
             return CheckResult.flag(1.0, 3.0, "non_finite_packet_coordinates");
         }
-        if (current.pitch() < -90.0f || current.pitch() > 90.0f) {
+        if (current.pitch() < -90.05f || current.pitch() > 90.05f) {
             return CheckResult.flag(1.0, 2.5, String.format("invalid_pitch=%.2f", current.pitch()));
         }
         if (current.type() == PacketType.ATTACK_ENTITY
                 && (!Double.isFinite(current.targetDistance()) || current.targetDistance() < 0.0)) {
             return CheckResult.flag(0.95, 1.5, String.format("invalid_attack_distance=%.3f", current.targetDistance()));
         }
-        if (previous != null) {
+        if (previous != null && isOrderedInboundFrame(current.type()) && isOrderedInboundFrame(previous.type())) {
             if (current.sequenceId() < previous.sequenceId()) {
                 return CheckResult.flag(0.88, 1.5,
                         String.format("out_of_order_seq=%d<%d", current.sequenceId(), previous.sequenceId()));
@@ -44,5 +44,11 @@ public final class ProtocolSequenceCheck implements Check {
             }
         }
         return CheckResult.PASS;
+    }
+
+    private static boolean isOrderedInboundFrame(PacketType type) {
+        return type != PacketType.KEEP_ALIVE_ACK
+                && type != PacketType.PING_ACK
+                && type != PacketType.SERVER_VELOCITY;
     }
 }

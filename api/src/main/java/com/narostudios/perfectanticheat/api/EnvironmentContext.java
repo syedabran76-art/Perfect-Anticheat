@@ -11,12 +11,14 @@ public record EnvironmentContext(
         boolean hasJumpBoost,
         boolean knockbackGrace,
         double serverTps,
-        int clientProtocolVersion
+        int clientProtocolVersion,
+        boolean joinOrTeleportGrace,
+        boolean bedrockClient
 ) {
     public static final int LATEST_PROTOCOL_VERSION = 770;
 
     public static final EnvironmentContext NORMAL =
-            new EnvironmentContext(false, false, false, false, false, false, 20.0, LATEST_PROTOCOL_VERSION);
+            new EnvironmentContext(false, false, false, false, false, false, 20.0, LATEST_PROTOCOL_VERSION, false, false);
 
     public EnvironmentContext(
             boolean onIce,
@@ -27,7 +29,20 @@ public record EnvironmentContext(
             boolean knockbackGrace,
             double serverTps
     ) {
-        this(onIce, onSlime, onClimbable, hasSpeedEffect, hasJumpBoost, knockbackGrace, serverTps, LATEST_PROTOCOL_VERSION);
+        this(onIce, onSlime, onClimbable, hasSpeedEffect, hasJumpBoost, knockbackGrace, serverTps, LATEST_PROTOCOL_VERSION, false, false);
+    }
+
+    public EnvironmentContext(
+            boolean onIce,
+            boolean onSlime,
+            boolean onClimbable,
+            boolean hasSpeedEffect,
+            boolean hasJumpBoost,
+            boolean knockbackGrace,
+            double serverTps,
+            int clientProtocolVersion
+    ) {
+        this(onIce, onSlime, onClimbable, hasSpeedEffect, hasJumpBoost, knockbackGrace, serverTps, clientProtocolVersion, false, false);
     }
 
     public EnvironmentContext {

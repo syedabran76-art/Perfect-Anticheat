@@ -72,6 +72,7 @@ public final class PacketEngine {
 
     public List<ViolationEvent> process(String playerName, PacketFrame frame, EnvironmentContext env) {
         AnticheatConfig activeConfig = this.config;
+        EnvironmentContext safeEnv = env == null ? EnvironmentContext.NORMAL : env;
         PlayerStateEngine.PlayerState state = stateEngine.getOrCreate(frame.playerId());
         synchronized (state) {
             if (!frame.hasFiniteCoordinates()) {
@@ -84,12 +85,10 @@ public final class PacketEngine {
 
             if (frame.type() == PacketType.KEEP_ALIVE_ACK || frame.type() == PacketType.PING_ACK) {
                 state.completePendingPing(frame.sequenceId(), frame.timestampNanos());
-                state.recordNonMovementFrame(frame);
                 return List.of();
             }
 
             if (frame.type() == PacketType.SERVER_VELOCITY) {
-                EnvironmentContext safeEnv = env == null ? EnvironmentContext.NORMAL : env;
                 double rtt = state.latency().estimatedRttMs();
                 for (Check check : checks) {
                     if (check instanceof VelocityCheck && activeConfig.isCheckEnabled(check.name())) {
@@ -115,10 +114,13 @@ public final class PacketEngine {
                 PacketFrame prev = (check == protocolCheck || check instanceof TimingAnomalyCheck || check instanceof AutoClickerCheck)
                         ? state.lastAnyFrame()
                         : previousMovement;
-                CheckResult raw = check.evaluate(frame, prev, rtt, env == null ? EnvironmentContext.NORMAL : env);
+                CheckResult raw = check.evaluate(frame, prev, rtt, safeEnv);
+                if (safeEnv.joinOrTeleportGrace() && check != protocolCheck) {
+                    continue;
+                }
                 CheckResult correlated = check == protocolCheck
                         ? raw
-                        : correlator.correlate(raw, rtt, jitter, env, activeConfig.minCorrelatedConfidence());
+                        : correlator.correlate(raw, rtt, jitter, safeEnv, activeConfig.minCorrelatedConfidence());
                 if (correlated.flagged()) {
                     violationEngine.record(frame.playerId(), playerName, check, correlated, frame.timestampNanos())
                             .ifPresent(alerts::add);

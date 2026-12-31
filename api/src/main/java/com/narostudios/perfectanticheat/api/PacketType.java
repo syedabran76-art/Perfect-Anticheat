@@ -18,5 +18,6 @@ public enum PacketType {
     HELD_ITEM_SLOT,
     INVENTORY_CLICK,
     OFFHAND_SWAP,
-    ELYTRA_GLIDE
+    ELYTRA_GLIDE,
+    USE_ITEM
 }

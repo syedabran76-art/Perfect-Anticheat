@@ -59,9 +59,20 @@ public final class FakeLagAndBlinkCheck implements Check {
 
     @Override
     public CheckResult evaluate(PacketFrame current, PacketFrame previous, double estimatedRttMs, EnvironmentContext env) {
+        EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
         FakeLagState state = states.computeIfAbsent(current.playerId(), id -> new FakeLagState());
 
         synchronized (state) {
+            if (safeEnv.joinOrTeleportGrace()) {
+                state.sawSilence = false;
+                state.rapidBurstCount = 0;
+                state.backtrackStreak = 0;
+                if (isMovementPacket(current.type())) {
+                    state.lastMovementNanos = current.timestampNanos();
+                }
+                return CheckResult.PASS;
+            }
+
             if (isMovementPacket(current.type())) {
                 if (state.lastMovementNanos == 0L) {
                     state.lastMovementNanos = current.timestampNanos();
@@ -71,7 +82,11 @@ public final class FakeLagAndBlinkCheck implements Check {
                 double dtMs = (current.timestampNanos() - state.lastMovementNanos) / 1_000_000.0;
                 state.lastMovementNanos = current.timestampNanos();
 
-                if (dtMs > SILENCE_THRESHOLD_MS) {
+                double silenceThresholdMs = safeEnv.bedrockClient() ? 850.0 : SILENCE_THRESHOLD_MS;
+                int minBurstPackets = safeEnv.bedrockClient() ? 9 : MIN_BURST_PACKETS;
+                double minBurstDisplacement = safeEnv.bedrockClient() ? 2.5 : MIN_BURST_DISPLACEMENT;
+
+                if (dtMs > silenceThresholdMs) {
                     state.sawSilence = true;
                     state.silenceGapMs = dtMs;
                     state.silenceStartX = previous != null ? previous.x() : current.x();
@@ -83,9 +98,9 @@ public final class FakeLagAndBlinkCheck implements Check {
                         state.rapidBurstCount++;
                         double burstWindowMs = (current.timestampNanos() - state.burstStartNanos) / 1_000_000.0;
                         double totalDisp = Math.hypot(current.x() - state.silenceStartX, current.z() - state.silenceStartZ);
-                        if (state.rapidBurstCount >= MIN_BURST_PACKETS
+                        if (state.rapidBurstCount >= minBurstPackets
                                 && burstWindowMs < 150.0
-                                && totalDisp > MIN_BURST_DISPLACEMENT) {
+                                && totalDisp > minBurstDisplacement) {
                             int count = state.rapidBurstCount;
                             double gap = state.silenceGapMs;
                             state.sawSilence = false;
@@ -111,9 +126,13 @@ public final class FakeLagAndBlinkCheck implements Check {
                     return CheckResult.PASS;
                 }
                 double rttJump = estimatedRttMs - state.baselineRttMs;
-                if (rttJump > 40.0 && estimatedRttMs > state.baselineRttMs * 1.6) {
+                double minJumpMs = safeEnv.bedrockClient() ? 90.0 : 40.0;
+                double mult = safeEnv.bedrockClient() ? 2.2 : 1.6;
+                int minStreak = safeEnv.bedrockClient() ? 4 : 2;
+                double instantJumpMs = safeEnv.bedrockClient() ? 180.0 : 90.0;
+                if (rttJump > minJumpMs && estimatedRttMs > state.baselineRttMs * mult) {
                     state.backtrackStreak++;
-                    if (state.backtrackStreak >= 2 || rttJump > 90.0) {
+                    if (state.backtrackStreak >= minStreak || rttJump > instantJumpMs) {
                         return CheckResult.flag(
                                 0.86,
                                 1.15,

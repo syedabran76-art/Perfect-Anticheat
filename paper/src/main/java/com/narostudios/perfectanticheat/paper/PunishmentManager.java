@@ -66,6 +66,12 @@ public final class PunishmentManager {
         safePositions.put(playerId, new SafePosition(x, y, z, yaw, pitch));
     }
 
+    public void clearSafePosition(UUID playerId) {
+        if (playerId != null) {
+            safePositions.remove(playerId);
+        }
+    }
+
     public void removeVolatilePlayer(UUID playerId) {
         if (playerId != null) {
             safePositions.remove(playerId);
@@ -112,9 +118,15 @@ public final class PunishmentManager {
         }
 
         if (punishCandidate != null) {
-            Long prevPunish = lastPunishNanos.get(playerId);
-            if (prevPunish == null || (nowNanos - prevPunish) >= PUNISH_COOLDOWN_NANOS) {
-                lastPunishNanos.put(playerId, nowNanos);
+            boolean[] shouldExecute = {false};
+            lastPunishNanos.compute(playerId, (id, prevPunish) -> {
+                if (prevPunish == null || (nowNanos - prevPunish) >= PUNISH_COOLDOWN_NANOS) {
+                    shouldExecute[0] = true;
+                    return nowNanos;
+                }
+                return prevPunish;
+            });
+            if (shouldExecute[0]) {
                 executePunishment(playerId, playerName, punishCandidate, active);
             }
         }
@@ -122,6 +134,9 @@ public final class PunishmentManager {
 
     private boolean isPunishEligible(ViolationEvent event, PaperConfig active, EnvironmentContext env, double rttMs) {
         if (!active.punishmentsEnabled()) {
+            return false;
+        }
+        if (env != null && env.joinOrTeleportGrace()) {
             return false;
         }
         if (!event.shouldPunish()) {

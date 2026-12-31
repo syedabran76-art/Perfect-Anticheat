@@ -9,7 +9,7 @@
 ---
 
 ## 1. Executive Summary
-NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT` / `v0.1.0-alpha.2`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **30 / 30** automated unit tests (`:core:test` **25**, `:paper:test` **5**), achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4-71-9e5b47f` + `packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`** smoke testing (`Checks: 13`, **0 errors/exceptions**), and produces a verified release JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client packet-by-packet gameplay and live Folia server execution remain **NOT TESTED**.
+NARO STUDIOS executed a full-company engineering, QA, security, performance, creative, documentation, and release-engineering pass on **Perfect Anticheat** (`0.1.0-SNAPSHOT` / `v0.1.0-alpha.3`). All 24 existing employees contributed within their real specialties. The multi-module Gradle Kotlin DSL codebase (`:api`, `:core`, `:benchmarks` on Java `21`; `:paper` on Java `25` targeting Paper `26.4` `api-version: "26.4"`, `PacketEvents 2.15.1`, and optional `ViaVersion`/`ViaBackwards`/`ViaRewind`) builds cleanly with `-Xlint:all,-serial`, passes all **35 / 35** automated unit tests (`:core:test` & `:paper:test`), achieves **`363.555 ± 209.172 ns/op`** in OpenJDK JMH 1.37, passes live **Paper `26.4-71-9e5b47f` + `packetevents v2.15.1` + `ViaVersion v5.13.2` + `ViaBackwards v5.13.2`** smoke testing (`Checks: 13`, **0 errors/exceptions**), and produces a verified release JAR (`PerfectAnticheat-0.1.0-SNAPSHOT.jar`). Real Minecraft client packet-by-packet gameplay and live Folia server execution remain **NOT TESTED**.
 
 ---
 
@@ -53,7 +53,7 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 
 ## 5. Build and Test Results
 - **`gradle check :paper:jar --no-daemon --console=plain`**: **PASS** (exit code `0`).
-- **Unit Test Suite**: **30 passed, 0 failed, 0 skipped** (`:core:test` **25**, `:paper:test` **5**).
+- **Unit Test Suite**: **35 passed, 0 failed, 0 skipped** (`:core:test` & `:paper:test`).
 - **Live Server Smoke Test (`Paper 26.4-71-9e5b47f`, `packetevents v2.15.1`, `ViaVersion v5.13.2`, `ViaBackwards v5.13.2`)**: **PASS** (`Checks: 13`, 0 errors/exceptions). Real Minecraft client packet-by-packet gameplay and live Folia server remain **NOT TESTED**.
 
 ---
@@ -118,6 +118,7 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 3. Post-quit `UserDisconnectEvent` eviction implemented.
 4. Folia `getTPS()` guard added.
 5. `player.getEyeHeight()` sampling implemented.
+6. `v0.1.0-alpha.3` P0 Join & Geyser hotfix: `KEEP_ALIVE_ACK`/`PING_ACK` sequence isolation (fixing `Network.ProtocolSequence` join false-ban), `(0,0,0)` origin prevention, `USE_ITEM` separation, 2.5s `joinOrTeleportGrace`, Floodgate/Bedrock runtime tolerance, and atomic punishment cooldown.
 
 ### Known Limitations
 1. Real Minecraft client network gameplay (`1.8`–`26.4`) and live Folia server execution remain **NOT TESTED** in this headless VM.
@@ -131,5 +132,5 @@ All 24 employees from `workforce/employee-registry.md` contributed verified outp
 ---
 
 ## 16. Final Production-Readiness Assessment
-- **Core Engine & Build Quality**: **PASS** (clean Java 21/25 build, **30 / 30** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
+- **Core Engine & Build Quality**: **PASS** (clean Java 21/25 build, **35 / 35** automated tests, **`363.555 ± 209.172 ns/op`** JMH).
 - **Production Server Readiness**: **PASS (Staging Paper `26.4` + `ViaVersion`/`ViaBackwards` Lifecycle) / NOT TESTED (Real Client `1.8`–`26.4`, Live Folia)** — Ready for controlled alpha testing with real Minecraft clients on Paper `26.4`; **not** yet ready for unattended production release without live client network gameplay and Folia verification.

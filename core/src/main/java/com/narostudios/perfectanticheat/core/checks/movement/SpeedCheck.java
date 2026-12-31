@@ -67,6 +67,15 @@ public final class SpeedCheck implements Check {
             return CheckResult.PASS;
         }
         EnvironmentContext safeEnv = env != null ? env : EnvironmentContext.NORMAL;
+        if (safeEnv.joinOrTeleportGrace()) {
+            SpeedState state = states.computeIfAbsent(current.playerId(), id -> new SpeedState());
+            synchronized (state) {
+                state.resetStrafe();
+                state.hasPrevDist = false;
+                state.prevDist = 0.0;
+            }
+            return CheckResult.PASS;
+        }
         double dist = predictor.horizontalDistance(current, previous);
         double limit = predictor.maxHorizontalEnvelope(
                 config.maxHorizontalSpeedPerTick(),

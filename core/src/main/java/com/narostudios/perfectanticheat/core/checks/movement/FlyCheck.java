@@ -69,22 +69,24 @@ public final class FlyCheck implements Check {
                     || safeEnv.onClimbable()
                     || safeEnv.onSlime()
                     || safeEnv.hasJumpBoost()
-                    || safeEnv.knockbackGrace()) {
+                    || safeEnv.knockbackGrace()
+                    || safeEnv.joinOrTeleportGrace()) {
                 state.reset();
                 return CheckResult.PASS;
             }
 
             double dy = predictor.verticalDelta(current, previous);
             double latencyMargin = Math.min(estimatedRttMs, 350.0) * 0.0005;
+            double bedrockStepGrace = safeEnv.bedrockClient() ? 0.15 : 0.0;
 
-            if (previous.onGround() && dy > MovementPredictor.JUMP_VELOCITY + 0.18 + latencyMargin) {
+            if (previous.onGround() && dy > MovementPredictor.JUMP_VELOCITY + 0.18 + latencyMargin + bedrockStepGrace) {
                 state.prevDy = dy;
                 state.hasPrevDy = true;
                 return CheckResult.flag(0.89, 1.3, String.format("high_jump_dy=%.3f", dy));
             }
 
             if (!previous.onGround()) {
-                if (dy > MovementPredictor.JUMP_VELOCITY + 0.12 + latencyMargin) {
+                if (dy > MovementPredictor.JUMP_VELOCITY + 0.12 + latencyMargin + bedrockStepGrace) {
                     state.prevDy = dy;
                     state.hasPrevDy = true;
                     return CheckResult.flag(0.92, 1.5, String.format("unexpected_upward_dy=%.3f", dy));
@@ -92,7 +94,8 @@ public final class FlyCheck implements Check {
 
                 if (state.hasPrevDy) {
                     double predictedDy = predictor.predictNextDeltaY(state.prevDy, false, false);
-                    double tolerance = (0.05 + latencyMargin) * safeEnv.tpsToleranceFactor();
+                    double bedrockHoverGrace = safeEnv.bedrockClient() ? 0.08 : 0.0;
+                    double tolerance = (0.05 + latencyMargin + bedrockHoverGrace) * safeEnv.tpsToleranceFactor();
                     if (dy - predictedDy > tolerance) {
                         state.hoverStreak++;
                         if (state.hoverStreak >= 3) {

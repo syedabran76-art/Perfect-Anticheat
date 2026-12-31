@@ -26,7 +26,7 @@ public final class CombatAnalyzer {
     }
 
     public boolean isValidPitch(float pitch) {
-        return Float.isFinite(pitch) && pitch >= -90.0f && pitch <= 90.0f;
+        return Float.isFinite(pitch) && pitch >= -90.05f && pitch <= 90.05f;
     }
 
     /**
