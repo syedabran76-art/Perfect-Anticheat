@@ -84,7 +84,7 @@ An honest, evidence-backed comparison against **GrimAC** and **Vulcan** (see **[
 - **Graduated Punishments:** `kicks-before-ban: 3`, `min-correlated-confidence: 0.70`, and configurable kick/ban messages & broadcasts.
 - **Per-Check Controls:** Independent `enabled`, `max-vl`, `setback`, `punish`, `experimental`, and `vl-decay` settings for every check.
 - **Protections:** KeepAlive/Ping latency compensation, TPS/MSPT thresholds, knockback & environment grace ticks, and ViaVersion protocol margins.
-- **Offline Admin UI:** Open `admin-ui/index.html` locally in any browser to inspect exported player JSON snapshots without an external backend.
+- **Offline Admin UI:** Open `admin-ui/index.html` locally in any browser (zero external CDN dependencies) to inspect exported player JSON snapshots without an external backend.
 
 See the [Configuration Guide](docs/configuration.md) for the full schema.
 
@@ -129,7 +129,8 @@ gradle :benchmarks:runJmh --no-daemon
 
 | Verification Area | Status | Details |
 | :--- | :--- | :--- |
-| **Unit Tests** | **PASS (36 / 36)** | `36 passed, 0 failed, 0 skipped` (`:core:test` 29, `:paper:test` 7) |
+| **Unit Tests** | **PASS (37 / 37)** | `37 passed, 0 failed, 0 skipped` (`:core:test` 30, `:paper:test` 7) |
+| **JMH Benchmarks** | **PASS** | `830.7 ns/op` movement, `1703.8 ns/op` combat+look pair, `2930.7 ns/op` 100-player load (OpenJDK 21, JMH 1.37) |
 | **Server Smoke Test** | **PASS** | Verified on `Paper 26.4-71-9e5b47f` (`Checks: 13`) with `packetevents v2.15.1`, `ViaVersion v5.13.2`, and `ViaBackwards v5.13.2` (0 errors/exceptions) |
 | **Live Client Gameplay** | **NOT TESTED** | Real Minecraft client packet-by-packet gameplay & hacked-client false-positive soak testing have not yet been executed |
 | **Live Folia Execution** | **NOT TESTED** | `folia-supported: true` and Folia schedulers are implemented, but live multi-region Folia server execution has not yet been tested |

@@ -121,6 +121,9 @@ public final class FakeLagAndBlinkCheck implements Check {
             }
 
             if (current.type() == PacketType.ATTACK_ENTITY) {
+                if (!Double.isFinite(estimatedRttMs) || estimatedRttMs < 0.0) {
+                    return CheckResult.PASS;
+                }
                 if (state.baselineRttMs < 0.0) {
                     state.baselineRttMs = estimatedRttMs;
                     return CheckResult.PASS;

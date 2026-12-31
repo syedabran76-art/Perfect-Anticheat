@@ -107,8 +107,10 @@ public final class AimAnalysisCheck implements Check {
                 state.prevYaw = current.yaw();
                 state.prevPitch = current.pitch();
 
+                long combatDt = current.timestampNanos() - state.lastAttackNanos;
                 boolean inCombat = state.lastAttackNanos > 0L
-                        && (current.timestampNanos() - state.lastAttackNanos) <= COMBAT_WINDOW_NANOS;
+                        && combatDt >= 0L
+                        && combatDt <= COMBAT_WINDOW_NANOS;
 
                 if (inCombat && state.hasPrevDeltas) {
                     // 1. Mouse GCD / sensitivity quantization check on pitch deltas

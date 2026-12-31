@@ -120,7 +120,17 @@ public final class PacketEngine {
                 }
                 CheckResult correlated = check == protocolCheck
                         ? raw
-                        : correlator.correlate(raw, rtt, jitter, safeEnv, activeConfig.minCorrelatedConfidence());
+                        : correlator.correlate(
+                                frame.playerId(),
+                                check.name(),
+                                check.category(),
+                                raw,
+                                rtt,
+                                jitter,
+                                safeEnv,
+                                activeConfig.minCorrelatedConfidence(),
+                                frame.timestampNanos()
+                        );
                 if (correlated.flagged()) {
                     violationEngine.record(frame.playerId(), playerName, check, correlated, frame.timestampNanos())
                             .ifPresent(alerts::add);
@@ -175,6 +185,7 @@ public final class PacketEngine {
         }
         stateEngine.remove(playerId);
         violationEngine.remove(playerId);
+        correlator.removePlayer(playerId);
         for (Check check : checks) {
             check.removePlayer(playerId);
         }

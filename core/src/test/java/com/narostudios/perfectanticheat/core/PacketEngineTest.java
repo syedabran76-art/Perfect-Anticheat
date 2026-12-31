@@ -910,4 +910,42 @@ class PacketEngineTest {
         assertEquals(0, violations, "USE_ITEM while looking straight up (pitch = -90f) must produce 0 violations");
         assertEquals(0.0, engine.violationEngine().currentVl(player, "PlayerAction.ScaffoldAndInventory"));
     }
+
+    @Test
+    void evidenceCorrelatorDeduplicatesBurstsAndRewardsIndependentSignals() {
+        var correlator = new com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator();
+        UUID player = UUID.randomUUID();
+        var raw = com.narostudios.perfectanticheat.api.CheckResult.flag(0.75, 1.0, "test_signal");
+
+        var first = correlator.correlate(
+                player, "Movement.Speed", com.narostudios.perfectanticheat.api.CheckCategory.MOVEMENT,
+                raw, 30.0, 5.0, EnvironmentContext.NORMAL, 0.70, 1_000_000_000L
+        );
+        assertTrue(first.flagged());
+        assertEquals(1.0, first.severity(), 1e-6);
+
+        // Dependent duplicate burst (<20ms) from same check must be dampened (0.35x severity)
+        var burstDup = correlator.correlate(
+                player, "Movement.Speed", com.narostudios.perfectanticheat.api.CheckCategory.MOVEMENT,
+                raw, 30.0, 5.0, EnvironmentContext.NORMAL, 0.70, 1_005_000_000L
+        );
+        assertTrue(burstDup.flagged());
+        assertTrue(burstDup.severity() < 0.40, "Burst duplicate must be dampened: " + burstDup.severity());
+
+        // Independent signal from a different category within 15s boosts confidence slightly (+0.04)
+        var independent = correlator.correlate(
+                player, "Combat.ReachAndAura", com.narostudios.perfectanticheat.api.CheckCategory.COMBAT,
+                raw, 30.0, 5.0, EnvironmentContext.NORMAL, 0.70, 2_000_000_000L
+        );
+        assertTrue(independent.flagged());
+        assertEquals(0.79, independent.confidence(), 1e-6);
+
+        // Eviction clears window
+        correlator.removePlayer(player);
+        var afterClear = correlator.correlate(
+                player, "Combat.ReachAndAura", com.narostudios.perfectanticheat.api.CheckCategory.COMBAT,
+                raw, 30.0, 5.0, EnvironmentContext.NORMAL, 0.70, 2_100_000_000L
+        );
+        assertEquals(0.75, afterClear.confidence(), 1e-6);
+    }
 }

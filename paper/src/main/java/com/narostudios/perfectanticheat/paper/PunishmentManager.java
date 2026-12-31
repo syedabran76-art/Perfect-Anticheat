@@ -317,7 +317,7 @@ public final class PunishmentManager {
         if (input == null) {
             return "";
         }
-        return input.replaceAll("[\\r\\n;|&$`\"']", "").trim();
+        return input.replaceAll("[\\r\\n;|&$`\"'\\\\\\p{Cntrl}]", "").trim();
     }
 
     private void loadFromDisk() {
