@@ -15,7 +15,10 @@ import com.narostudios.perfectanticheat.core.checks.combat.MaceAndSwapCheck;
 import com.narostudios.perfectanticheat.core.checks.combat.VelocityCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.FlyCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.NoFallAndJesusCheck;
+import com.narostudios.perfectanticheat.core.checks.movement.NoSlowCheck;
+import com.narostudios.perfectanticheat.core.checks.movement.PhaseAndStepCheck;
 import com.narostudios.perfectanticheat.core.checks.movement.SpeedCheck;
+import com.narostudios.perfectanticheat.core.checks.movement.VehicleCheck;
 import com.narostudios.perfectanticheat.core.checks.network.FakeLagAndBlinkCheck;
 import com.narostudios.perfectanticheat.core.checks.network.ProtocolSequenceCheck;
 import com.narostudios.perfectanticheat.core.checks.network.TimingAnomalyCheck;
@@ -56,6 +59,9 @@ public final class PacketEngine {
                 new FlyCheck(),
                 new SpeedCheck(cfg),
                 new NoFallAndJesusCheck(),
+                new NoSlowCheck(),
+                new PhaseAndStepCheck(stateEngine),
+                new VehicleCheck(),
                 new CombatCheck(cfg),
                 new AimAnalysisCheck(cfg),
                 new MaceAndSwapCheck(),

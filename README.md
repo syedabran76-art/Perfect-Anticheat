@@ -12,7 +12,7 @@
 
 Modular packet-level detection, multi-signal evidence correlation, KeepAlive/Ping latency compensation, graduated 3-kicks-to-ban enforcement, deterministic packet replay, and an offline Admin UI — **100% open source (GPL-3.0)**.
 
-[Downloads](#-downloads--requirements) · [Comparison](#-comparison-perfect-anticheat-vs-grimac-vs-vulcan) · [Checks](#-registered-detection-checks-13-checks-across-4-categories) · [Commands](#-configuration--admin-commands) · [Architecture](#-architecture--modules) · [Verification](#-build-test--verification-status)
+[Downloads](#-downloads--requirements) · [Comparison](#-comparison-perfect-anticheat-vs-grimac-vs-vulcan) · [Checks](#-registered-detection-checks-16-checks-across-4-categories) · [Commands](#-configuration--admin-commands) · [Architecture](docs/ARCHITECTURE.md) · [Verification](#-build-test--verification-status)
 
 </div>
 

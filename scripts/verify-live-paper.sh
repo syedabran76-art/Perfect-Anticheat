@@ -46,7 +46,7 @@ LOG_FILE="${TEST_DIR}/logs/latest.log"
 echo "[3/4] Verifying console log assertions in ${LOG_FILE}..."
 grep -q "NARO STUDIOS  //  Forensic-Grade Minecraft Anticheat" "${LOG_FILE}"
 grep -q "This server is protected by Perfect Anticheat" "${LOG_FILE}"
-grep -q "Checks: 13" "${LOG_FILE}"
+grep -q "Checks: 16" "${LOG_FILE}"
 grep -q "Configuration reloaded and validated successfully." "${LOG_FILE}"
 
 echo "[4/4] Checking for PerfectAnticheat errors/exceptions..."

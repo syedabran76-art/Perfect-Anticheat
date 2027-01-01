@@ -163,6 +163,30 @@ checks:
       punish: "kick"
       experimental: false
       vl-decay: 0.25
+    no-slow:
+      check-id: "Movement.NoSlow"
+      enabled: true
+      max-vl: 8.0
+      setback: false
+      punish: "none"
+      experimental: true
+      vl-decay: 0.30
+    phase-and-step:
+      check-id: "Movement.PhaseAndStep"
+      enabled: true
+      max-vl: 8.0
+      setback: false
+      punish: "none"
+      experimental: true
+      vl-decay: 0.30
+    vehicle:
+      check-id: "Movement.Vehicle"
+      enabled: true
+      max-vl: 8.0
+      setback: false
+      punish: "none"
+      experimental: true
+      vl-decay: 0.30
 
   network:
     protocol-sequence:

@@ -13,6 +13,7 @@ public final class MovementPredictor {
     public static final double VERTICAL_DRAG = 0.98;
     public static final double JUMP_VELOCITY = 0.42;
     public static final double STEP_HEIGHT = 0.60;
+    public static final double POSITION_COMPRESSION_UNCERTAINTY = 0.03;
 
     public double predictNextDeltaY(double previousDeltaY, boolean wasOnGround, boolean inLiquid) {
         if (inLiquid) {
@@ -25,9 +26,9 @@ public final class MovementPredictor {
     }
 
     /**
-     * Evaluates multiple legitimate vertical physics hypotheses (gravity, ceiling clamp,
-     * step-up, cobweb, honey slide, liquid swim, ground support) and returns the minimum
-     * absolute residual |actualDy - candidateDy|.
+     * Evaluates multiple legitimate vertical physics hypotheses (gravity, 0.03 compression uncertainty,
+     * ceiling clamp, step-up, cobweb, honey slide, liquid swim, knockback, ground support) and returns
+     * the minimum absolute residual |actualDy - candidateDy|.
      */
     public double minVerticalResidual(
             double actualDy,
@@ -41,8 +42,18 @@ public final class MovementPredictor {
 
         double best = Math.abs(actualDy - predictNextDeltaY(previousDeltaY, wasOnGround, inLiquid));
 
+        // 0.03-block position compression / client tick quantization uncertainty on grounded or active motion
+        if (wasOnGround && Math.abs(actualDy) <= POSITION_COMPRESSION_UNCERTAINTY) {
+            best = Math.min(best, 0.0);
+        } else if (Math.abs(actualDy) > 0.01) {
+            best = Math.max(0.0, best - POSITION_COMPRESSION_UNCERTAINTY);
+        }
+
         if (wasOnGround && col.groundSupported()) {
             best = Math.min(best, Math.abs(actualDy));
+        }
+        if (safeEnv.knockbackGrace()) {
+            best = 0.0;
         }
         if (col.headBlocked()) {
             // Head-hitter ceiling bonk clamps upward velocity to <= 0 and accelerates downward
@@ -66,7 +77,7 @@ public final class MovementPredictor {
             }
             best = Math.min(best, Math.abs(actualDy - (previousDeltaY * 0.4)));
         }
-        if (inLiquid && actualDy >= -0.25 && actualDy <= 0.16) {
+        if (inLiquid && actualDy >= -0.25 && actualDy <= 0.45) {
             best = 0.0;
         }
         if (safeEnv.isLegacy18Client() && Math.abs(actualDy - (previousDeltaY - GRAVITY) * VERTICAL_DRAG) < 0.02) {

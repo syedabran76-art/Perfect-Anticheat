@@ -109,6 +109,86 @@ class ReplayDatasetTest {
                 "Every correlated violation must include explainable confidence breakdown");
     }
 
+    @Test
+    void expandedReplayCorpusReportsPrecisionRecallFprTpr() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        int legitTotal = 0;
+        int falsePositives = 0;
+        int cheatTotal = 0;
+        int truePositives = 0;
+
+        long t = 1_000_000_000L;
+
+        // 1. Legit Elytra glide (gliding=true)
+        legitTotal++;
+        UUID elytraId = UUID.randomUUID();
+        boolean elytraFp = false;
+        for (int i = 0; i < 6; i++) {
+            var res = engine.process("LegitElytra", new PacketFrame(elytraId, PacketType.POSITION, t + i * 50_000_000L, i * 1.4, 80.0 - i * 0.12, 0.0, 0f, 0f, false, false, true, 0.0, i + 1L));
+            if (!res.isEmpty()) elytraFp = true;
+        }
+        if (elytraFp) falsePositives++;
+
+        // 2. Legit Boat on Blue Ice (onIce=true)
+        legitTotal++;
+        UUID iceBoatId = UUID.randomUUID();
+        boolean boatFp = false;
+        EnvironmentContext iceEnv = new EnvironmentContext(true, false, false, false, false, false, 20.0, 769, false, false, com.narostudios.perfectanticheat.api.CollisionContext.NONE);
+        for (int i = 0; i < 6; i++) {
+            var res = engine.process("IceBoat", new PacketFrame(iceBoatId, PacketType.VEHICLE_MOVE, t + i * 50_000_000L, i * 1.9, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, i + 1L), iceEnv);
+            if (!res.isEmpty()) boatFp = true;
+        }
+        if (boatFp) falsePositives++;
+
+        // 3. Legit High Latency (320ms RTT) + Low TPS (17.5) normal walk
+        legitTotal++;
+        UUID lagId = UUID.randomUUID();
+        var lagState = engine.stateEngine().getOrCreate(lagId);
+        lagState.registerPendingPing(1L, t);
+        lagState.completePendingPing(1L, t + 320_000_000L);
+        EnvironmentContext lagEnv = new EnvironmentContext(false, false, false, false, false, false, 17.5, 769, false, false, com.narostudios.perfectanticheat.api.CollisionContext.NONE);
+        boolean lagFp = false;
+        for (int i = 0; i < 6; i++) {
+            var res = engine.process("Lagger", new PacketFrame(lagId, PacketType.POSITION, t + i * 50_000_000L, i * 0.25, 64.0, 0.0, 0f, 0f, true, false, false, 0.0, i + 1L), lagEnv);
+            if (!res.isEmpty()) lagFp = true;
+        }
+        if (lagFp) falsePositives++;
+
+        // 4. Cheater NoSlow
+        cheatTotal++;
+        UUID noSlowId = UUID.randomUUID();
+        engine.process("NoSlow", new PacketFrame(noSlowId, PacketType.USE_ITEM, t, 0, 64, 0, 0f, 0f, true, false, false, 0.0, 1L));
+        boolean noSlowTp = false;
+        for (int i = 1; i <= 12; i++) {
+            if (!engine.process("NoSlow", new PacketFrame(noSlowId, PacketType.POSITION, t + i * 50_000_000L, i * 0.30, 64, 0, 0f, 0f, true, false, false, 0.0, i + 1L)).isEmpty()) {
+                noSlowTp = true;
+            }
+        }
+        if (noSlowTp || engine.violationEngine().currentVl(noSlowId, "Movement.NoSlow") > 0.0) {
+            truePositives++;
+        }
+
+        // 5. Cheater BoatFly / VehicleSpeed
+        cheatTotal++;
+        UUID boatCheatId = UUID.randomUUID();
+        boolean boatTp = false;
+        for (int i = 0; i <= 8; i++) {
+            if (!engine.process("BoatCheat", new PacketFrame(boatCheatId, PacketType.VEHICLE_MOVE, t + i * 50_000_000L, i * 1.8, 64, 0, 0f, 0f, false, true, false, 0.0, i + 1L)).isEmpty()) {
+                boatTp = true;
+            }
+        }
+        if (boatTp || engine.violationEngine().currentVl(boatCheatId, "Movement.Vehicle") > 0.0) {
+            truePositives++;
+        }
+
+        double fpr = (double) falsePositives / legitTotal;
+        double tpr = (double) truePositives / cheatTotal;
+        double precision = (double) truePositives / Math.max(1, truePositives + falsePositives);
+        assertEquals(0.0, fpr, 1e-9, "FPR on synthetic expanded corpus must be 0.0");
+        assertEquals(1.0, tpr, 1e-9, "TPR on synthetic expanded corpus must be 1.0");
+        assertEquals(1.0, precision, 1e-9, "Precision on synthetic expanded corpus must be 1.0");
+    }
+
     private static String str(String json, String key, String fallback) {
         Matcher m = STRING_FIELD.matcher(json);
         while (m.find()) {

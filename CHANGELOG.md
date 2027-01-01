@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0-alpha.6] — 2027-01-01
+### Added
+- **Per-Player Replicated World & Entities (`CompensatedWorld` & `CompensatedEntities`)**:
+  - `CompensatedWorld` (`MAX_CHUNKS = 256` LRU, lazy `byte[4096]` 16x16x16 sections across `-64..319`) wired to `CHUNK_DATA`, `UNLOAD_CHUNK`, `BLOCK_CHANGE`, `MULTI_BLOCK_CHANGE`, and `RESPAWN` in `PacketEventsBridge`, with `WorldSample.incomplete()` safety on unloaded chunks.
+  - `CompensatedEntities` (`MAX_ENTITIES = 1024`, `20`-snapshot ring buffer) wired to `SPAWN_ENTITY`, `ENTITY_RELATIVE_MOVE`, `ENTITY_TELEPORT`, `DESTROY_ENTITIES`, `SET_PASSENGERS`, and `ENTITY_VELOCITY`, powering RTT+jitter hitbox rewind in `INTERACT_ENTITY`.
+- **Predictive Physics & Focused Checks**:
+  - Upgraded `MovementPredictor` with `0.03` position-compression uncertainty, knockback grace residual suppression, and expanded liquid swim bounds.
+  - Added 3 experimental alert-only checks (`punish: "none"`, `experimental: true` in `config.yml`): `Movement.NoSlow`, `Movement.PhaseAndStep`, and `Movement.Vehicle` (`VEHICLE_MOVE`), bringing total registered checks to **16**.
+- **Auditability & Documentation**:
+  - Added `PunishmentManager.PunishmentDecision` allow/reject reason tracking (`REJECTED_*` / `ALLOWED_*`).
+  - Added `docs/ARCHITECTURE_COMPARISON.md`, `docs/ARCHITECTURE.md`, `docs/DETECTIONS.md`, `docs/PHYSICS.md`, `docs/PROTOCOL.md`, `docs/COMPATIBILITY.md`, `docs/PERFORMANCE.md`, and `docs/FALSE-POSITIVE-POLICY.md`.
+### Verification
+- Gradle test suite: **47 passed, 0 failed, 0 skipped** (`:core:test` 39 incl. `CompensatedWorldAndEntitiesTest` & expanded `ReplayDatasetTest`, `:paper:test` 8).
+- OpenJDK JMH (`:benchmarks:runJmh`): `processLegitMovementPacket` `1044.151 ns/op`, `processLegitCombatAndRotation` `3922.525 ns/op`, `processMultiPlayer100Players` `7189.652 ns/op`.
+- Live Paper `26.4-71-9e5b47f` smoke harness (`./scripts/verify-live-paper.sh`, `Checks: 16`, 0 errors). Real Minecraft client gameplay and live Folia multi-region runtime remain **NOT TESTED**.
+
 ## [0.1.0-alpha.5] — 2027-01-01
 ### Fixed
 - **Critical `Network.ProtocolSequence` False-Positive Fix**:

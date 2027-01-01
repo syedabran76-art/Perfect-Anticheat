@@ -34,6 +34,9 @@ public final class PunishmentManager {
     public record KickRecord(int kicks, String lastCheck, String lastTimestamp) {
     }
 
+    public record PunishmentDecision(boolean allowed, String reason, String checkName, double confidence, int signalFamilies, String timestamp) {
+    }
+
     private final Plugin plugin;
     private volatile PaperConfig config;
     private final File storageFile;
@@ -46,6 +49,7 @@ public final class PunishmentManager {
     private final ConcurrentHashMap<UUID, SafePosition> safePositions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> lastSetbackNanos = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> lastPunishNanos = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, PunishmentDecision> lastDecisions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Map<com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator.SignalFamily, Long>> recentIndependentSignals =
             new ConcurrentHashMap<>();
 
@@ -82,8 +86,13 @@ public final class PunishmentManager {
             safePositions.remove(playerId);
             lastSetbackNanos.remove(playerId);
             lastPunishNanos.remove(playerId);
+            lastDecisions.remove(playerId);
             recentIndependentSignals.remove(playerId);
         }
+    }
+
+    public PunishmentDecision lastDecision(UUID playerId) {
+        return playerId == null ? null : lastDecisions.get(playerId);
     }
 
     public int getKicks(UUID playerId) {
@@ -182,38 +191,42 @@ public final class PunishmentManager {
 
     private boolean isPunishEligible(UUID playerId, ViolationEvent event, PaperConfig active, EnvironmentContext env,
                                      double rttMs, long nowNanos) {
+        int families = independentSignalCount(playerId, nowNanos);
+        String reason = null;
         if (!active.punishmentsEnabled()) {
+            reason = "REJECTED_PUNISHMENTS_DISABLED";
+        } else if ("Network.ProtocolSequence".equals(event.checkName())) {
+            reason = "REJECTED_PROTOCOL_SEQUENCE_HARD_CAP";
+        } else if (env != null && env.joinOrTeleportGrace()) {
+            reason = "REJECTED_JOIN_OR_TELEPORT_GRACE";
+        } else if (!event.shouldPunish()) {
+            reason = "REJECTED_BELOW_CHECK_MAX_VL";
+        } else if (event.experimental() && !active.allowExperimentalPunish()) {
+            reason = "REJECTED_EXPERIMENTAL_CHECK";
+        } else if (event.confidence() < active.minCorrelatedConfidence()) {
+            reason = "REJECTED_LOW_CONFIDENCE";
+        } else if (active.tpsProtectionEnabled() && env != null && env.serverTps() < active.minTpsForPunish()) {
+            reason = "REJECTED_LOW_TPS";
+        } else if (rttMs > active.maxPunishPingMs()) {
+            reason = "REJECTED_HIGH_PING";
+        } else if (families < active.minCorrelatedSignals()) {
+            reason = "REJECTED_INSUFFICIENT_INDEPENDENT_FAMILIES";
+        }
+
+        if (reason != null) {
+            lastDecisions.put(playerId, new PunishmentDecision(
+                    false, reason, event.checkName(), event.confidence(), families, Instant.now().toString()));
             return false;
         }
-        if ("Network.ProtocolSequence".equals(event.checkName())) {
-            return false;
-        }
-        if (env != null && env.joinOrTeleportGrace()) {
-            return false;
-        }
-        if (!event.shouldPunish()) {
-            return false;
-        }
-        if (event.experimental() && !active.allowExperimentalPunish()) {
-            return false;
-        }
-        if (event.confidence() < active.minCorrelatedConfidence()) {
-            return false;
-        }
-        if (active.tpsProtectionEnabled() && env != null && env.serverTps() < active.minTpsForPunish()) {
-            return false;
-        }
-        if (rttMs > active.maxPunishPingMs()) {
-            return false;
-        }
-        if (independentSignalCount(playerId, nowNanos) < active.minCorrelatedSignals()) {
-            return false;
-        }
+
         String mode = active.punishMode(event.checkName());
-        if ("kick".equals(mode)) {
-            return active.autoKickEnabled();
-        }
-        return "ban".equals(mode);
+        boolean allowed = "kick".equals(mode) ? active.autoKickEnabled() : "ban".equals(mode);
+        String allowReason = allowed
+                ? ("ban".equals(mode) ? "ALLOWED_BAN" : "ALLOWED_KICK")
+                : "REJECTED_MODE_" + mode.toUpperCase(Locale.ROOT);
+        lastDecisions.put(playerId, new PunishmentDecision(
+                allowed, allowReason, event.checkName(), event.confidence(), families, Instant.now().toString()));
+        return allowed;
     }
 
     private boolean tryTriggerSetback(UUID playerId, long nowNanos) {

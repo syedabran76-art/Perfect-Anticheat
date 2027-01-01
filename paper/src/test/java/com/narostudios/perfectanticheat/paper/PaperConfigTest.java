@@ -60,6 +60,9 @@ class PaperConfigTest {
                 "Movement.Fly",
                 "Movement.Speed",
                 "Movement.NoFallJesus",
+                "Movement.NoSlow",
+                "Movement.PhaseAndStep",
+                "Movement.Vehicle",
                 "Network.ProtocolSequence",
                 "Network.TimingAnomaly",
                 "Network.FakeLagAndBlink",
@@ -67,12 +70,18 @@ class PaperConfigTest {
         );
 
         Map<String, CheckConfig> mapped = cfg.coreConfig().checkConfigs();
-        assertEquals(13, mapped.size(), "All 13 checks must be configured in config.yml");
+        assertEquals(16, mapped.size(), "All 16 checks must be configured in config.yml");
         for (String checkId : expectedChecks) {
             assertTrue(mapped.containsKey(checkId), "Missing check in config.yml: " + checkId);
             assertTrue(mapped.get(checkId).enabled(), "Check should be enabled by default: " + checkId);
         }
 
+        assertTrue(mapped.get("Movement.NoSlow").experimental());
+        assertEquals("none", cfg.punishMode("Movement.NoSlow"));
+        assertTrue(mapped.get("Movement.PhaseAndStep").experimental());
+        assertEquals("none", cfg.punishMode("Movement.PhaseAndStep"));
+        assertTrue(mapped.get("Movement.Vehicle").experimental());
+        assertEquals("none", cfg.punishMode("Movement.Vehicle"));
         assertTrue(mapped.get("Network.ProtocolSequence").experimental());
         assertFalse(mapped.get("Network.ProtocolSequence").setback());
         assertEquals("none", cfg.punishMode("Network.ProtocolSequence"));

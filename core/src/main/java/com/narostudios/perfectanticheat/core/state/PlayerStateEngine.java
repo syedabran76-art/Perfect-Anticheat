@@ -1,8 +1,10 @@
 package com.narostudios.perfectanticheat.core.state;
 
 import com.narostudios.perfectanticheat.api.PacketFrame;
+import com.narostudios.perfectanticheat.core.entities.CompensatedEntities;
 import com.narostudios.perfectanticheat.core.network.LatencyCompensator;
 import com.narostudios.perfectanticheat.core.replay.PacketReplayRecorder;
+import com.narostudios.perfectanticheat.core.world.CompensatedWorld;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,6 +22,8 @@ public final class PlayerStateEngine {
 
         private final LatencyCompensator latency = new LatencyCompensator();
         private final PacketReplayRecorder replay;
+        private final CompensatedWorld world = new CompensatedWorld();
+        private final CompensatedEntities entities = new CompensatedEntities();
         private final AtomicLong sequenceCounter = new AtomicLong(0L);
         private final Map<Long, Long> pendingPings = new LinkedHashMap<>() {
             @Override
@@ -33,6 +37,7 @@ public final class PlayerStateEngine {
         private int airTicks;
         private long lastAttackNanos;
         private int recentClicks;
+        private volatile boolean usingItem;
 
         public PlayerState(int replayCapacity) {
             this.replay = new PacketReplayRecorder(replayCapacity);
@@ -44,6 +49,22 @@ public final class PlayerStateEngine {
 
         public PacketReplayRecorder replay() {
             return replay;
+        }
+
+        public CompensatedWorld world() {
+            return world;
+        }
+
+        public CompensatedEntities entities() {
+            return entities;
+        }
+
+        public boolean isUsingItem() {
+            return usingItem;
+        }
+
+        public void setUsingItem(boolean usingItem) {
+            this.usingItem = usingItem;
         }
 
         public long nextSequenceId() {
