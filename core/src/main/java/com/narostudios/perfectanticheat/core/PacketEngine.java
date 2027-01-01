@@ -118,19 +118,17 @@ public final class PacketEngine {
                 if (safeEnv.joinOrTeleportGrace() && check != protocolCheck) {
                     continue;
                 }
-                CheckResult correlated = check == protocolCheck
-                        ? raw
-                        : correlator.correlate(
-                                frame.playerId(),
-                                check.name(),
-                                check.category(),
-                                raw,
-                                rtt,
-                                jitter,
-                                safeEnv,
-                                activeConfig.minCorrelatedConfidence(),
-                                frame.timestampNanos()
-                        );
+                CheckResult correlated = correlator.correlate(
+                        frame.playerId(),
+                        check.name(),
+                        check.category(),
+                        raw,
+                        rtt,
+                        jitter,
+                        safeEnv,
+                        activeConfig.minCorrelatedConfidence(),
+                        frame.timestampNanos()
+                );
                 if (correlated.flagged()) {
                     violationEngine.record(frame.playerId(), playerName, check, correlated, frame.timestampNanos())
                             .ifPresent(alerts::add);

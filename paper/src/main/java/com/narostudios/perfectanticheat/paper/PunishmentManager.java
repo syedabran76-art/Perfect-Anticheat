@@ -39,10 +39,15 @@ public final class PunishmentManager {
     private final File storageFile;
     private final Object fileLock = new Object();
 
+    private static final long SIGNAL_FRESHNESS_NANOS = 60_000_000_000L; // 60s
+    private static final long SAME_EVENT_DEDUP_NANOS = 150_000_000L;   // 150ms
+
     private final ConcurrentHashMap<UUID, KickRecord> kickRecords = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, SafePosition> safePositions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> lastSetbackNanos = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> lastPunishNanos = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Map<com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator.SignalFamily, Long>> recentIndependentSignals =
+            new ConcurrentHashMap<>();
 
     public PunishmentManager(Plugin plugin, PaperConfig config) {
         this.plugin = plugin;
@@ -77,6 +82,7 @@ public final class PunishmentManager {
             safePositions.remove(playerId);
             lastSetbackNanos.remove(playerId);
             lastPunishNanos.remove(playerId);
+            recentIndependentSignals.remove(playerId);
         }
     }
 
@@ -109,10 +115,11 @@ public final class PunishmentManager {
         ViolationEvent punishCandidate = null;
 
         for (ViolationEvent event : events) {
+            recordIndependentSignal(playerId, event, active, nowNanos);
             if (!setbackTriggered && event.shouldSetback()) {
                 setbackTriggered = tryTriggerSetback(playerId, nowNanos);
             }
-            if (punishCandidate == null && isPunishEligible(event, active, env, rttMs)) {
+            if (punishCandidate == null && isPunishEligible(playerId, event, active, env, rttMs, nowNanos)) {
                 punishCandidate = event;
             }
         }
@@ -132,8 +139,53 @@ public final class PunishmentManager {
         }
     }
 
-    private boolean isPunishEligible(ViolationEvent event, PaperConfig active, EnvironmentContext env, double rttMs) {
+    private void recordIndependentSignal(UUID playerId, ViolationEvent event, PaperConfig active, long nowNanos) {
+        if (playerId == null || event == null) {
+            return;
+        }
+        if (event.experimental() && !active.allowExperimentalPunish()) {
+            return;
+        }
+        if (event.confidence() < active.minCorrelatedConfidence()) {
+            return;
+        }
+        String mode = active.punishMode(event.checkName());
+        if ("none".equals(mode)) {
+            return;
+        }
+        var family = com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator.familyFor(
+                event.checkName(), event.category()
+        );
+        Map<com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator.SignalFamily, Long> map =
+                recentIndependentSignals.computeIfAbsent(playerId, id -> new ConcurrentHashMap<>());
+        map.entrySet().removeIf(e -> (nowNanos - e.getValue()) < 0L || (nowNanos - e.getValue()) > SIGNAL_FRESHNESS_NANOS);
+        map.compute(family, (f, prevNanos) -> {
+            if (prevNanos == null || (nowNanos - prevNanos) >= SAME_EVENT_DEDUP_NANOS) {
+                return nowNanos;
+            }
+            return prevNanos;
+        });
+    }
+
+    private int independentSignalCount(UUID playerId, long nowNanos) {
+        if (playerId == null) {
+            return 0;
+        }
+        Map<com.narostudios.perfectanticheat.core.violation.EvidenceCorrelator.SignalFamily, Long> map =
+                recentIndependentSignals.get(playerId);
+        if (map == null || map.isEmpty()) {
+            return 0;
+        }
+        map.entrySet().removeIf(e -> (nowNanos - e.getValue()) < 0L || (nowNanos - e.getValue()) > SIGNAL_FRESHNESS_NANOS);
+        return map.size();
+    }
+
+    private boolean isPunishEligible(UUID playerId, ViolationEvent event, PaperConfig active, EnvironmentContext env,
+                                     double rttMs, long nowNanos) {
         if (!active.punishmentsEnabled()) {
+            return false;
+        }
+        if ("Network.ProtocolSequence".equals(event.checkName())) {
             return false;
         }
         if (env != null && env.joinOrTeleportGrace()) {
@@ -152,6 +204,9 @@ public final class PunishmentManager {
             return false;
         }
         if (rttMs > active.maxPunishPingMs()) {
+            return false;
+        }
+        if (independentSignalCount(playerId, nowNanos) < active.minCorrelatedSignals()) {
             return false;
         }
         String mode = active.punishMode(event.checkName());

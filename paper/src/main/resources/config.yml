@@ -169,9 +169,9 @@ checks:
       check-id: "Network.ProtocolSequence"
       enabled: true
       max-vl: 8.0
-      setback: true
-      punish: "kick"
-      experimental: false
+      setback: false
+      punish: "none"
+      experimental: true
       vl-decay: 0.35
     timing-anomaly:
       check-id: "Network.TimingAnomaly"

@@ -174,9 +174,13 @@ class PunishmentManagerTest {
         Plugin plugin = mockPlugin();
         EnvironmentContext healthyEnv = EnvironmentContext.NORMAL;
 
-        // Kick 1
+        // Kick 1 (2 independent signal families: MOVEMENT_KINEMATICS + COMBAT_KINEMATICS)
         PunishmentManager pm1 = new PunishmentManager(plugin, cfg);
-        pm1.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        pm1.handleViolations(playerId, "Cheater1", List.of(
+                eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92),
+                new ViolationEvent(playerId, "Cheater1", "Combat.ReachAndAura", CheckCategory.COMBAT,
+                        12.0, 0.92, "reach=4.2", Instant.now(), 12.0, false, false, true)
+        ), healthyEnv, 45.0);
         assertEquals(1, pm1.getKicks(playerId));
         assertTrue(DISPATCHED_COMMANDS.isEmpty(), "First violation should kick, not ban");
         pm1.saveSync();
@@ -184,7 +188,11 @@ class PunishmentManagerTest {
         // Kick 2 (reloaded from punishments.yml)
         PunishmentManager pm2 = new PunishmentManager(plugin, cfg);
         assertEquals(1, pm2.getKicks(playerId), "Kick count must persist in punishments.yml");
-        pm2.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        pm2.handleViolations(playerId, "Cheater1", List.of(
+                eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92),
+                new ViolationEvent(playerId, "Cheater1", "Combat.ReachAndAura", CheckCategory.COMBAT,
+                        12.0, 0.92, "reach=4.2", Instant.now(), 12.0, false, false, true)
+        ), healthyEnv, 45.0);
         assertEquals(2, pm2.getKicks(playerId));
         assertTrue(DISPATCHED_COMMANDS.isEmpty(), "Second violation should kick, not ban");
         pm2.saveSync();
@@ -192,7 +200,11 @@ class PunishmentManagerTest {
         // Kick 3 -> Ban + Reset
         PunishmentManager pm3 = new PunishmentManager(plugin, cfg);
         assertEquals(2, pm3.getKicks(playerId));
-        pm3.handleViolations(playerId, "Cheater1", List.of(eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92)), healthyEnv, 45.0);
+        pm3.handleViolations(playerId, "Cheater1", List.of(
+                eligibleEvent(playerId, "Cheater1", "Movement.Speed", false, 0.92),
+                new ViolationEvent(playerId, "Cheater1", "Combat.ReachAndAura", CheckCategory.COMBAT,
+                        12.0, 0.92, "reach=4.2", Instant.now(), 12.0, false, false, true)
+        ), healthyEnv, 45.0);
         assertEquals(0, pm3.getKicks(playerId), "reset-kicks-on-ban=true should clear kick record after ban");
         assertEquals(1, DISPATCHED_COMMANDS.size(), "Third kick must escalate to ban command");
         assertTrue(DISPATCHED_COMMANDS.get(0).startsWith("ban Cheater1 "), "Ban command must target Cheater1: " + DISPATCHED_COMMANDS.get(0));
@@ -237,7 +249,7 @@ class PunishmentManagerTest {
         pm.handleViolations(
                 playerId,
                 "Joiner1",
-                List.of(eligibleEvent(playerId, "Joiner1", "Network.ProtocolSequence", false, 0.99)),
+                List.of(eligibleEvent(playerId, "Joiner1", "Movement.Speed", false, 0.99)),
                 graceEnv,
                 25.0
         );
@@ -247,7 +259,7 @@ class PunishmentManagerTest {
 
     @Test
     void autoKickAndBanOnKicksTogglesControlEscalationIndependently() throws Exception {
-        PaperConfig base = loadDefaultPaperConfig();
+        PaperConfig base = loadDefaultPaperConfig().withMinCorrelatedSignals(1);
         Plugin plugin = mockPlugin();
 
         // 1. autoKickEnabled = false -> no kicks, no bans
@@ -267,5 +279,35 @@ class PunishmentManagerTest {
             assertTrue(DISPATCHED_COMMANDS.isEmpty(), "banOnKicksEnabled=false must never escalate to ban");
             pm.saveSync();
         }
+    }
+
+    @Test
+    void singleSignalOrProtocolSequenceNeverPunishesWithMinCorrelatedSignalsTwo() throws Exception {
+        PaperConfig cfg = loadDefaultPaperConfig();
+        assertEquals(2, cfg.minCorrelatedSignals());
+        Plugin plugin = mockPlugin();
+        UUID playerId = UUID.randomUUID();
+        PunishmentManager pm = new PunishmentManager(plugin, cfg);
+
+        // 1. Network.ProtocolSequence must NEVER trigger punishment (even if non-experimental flag were forged)
+        ViolationEvent proto = new ViolationEvent(
+                playerId, "LegitModded", "Network.ProtocolSequence", CheckCategory.NETWORK,
+                10.0, 0.99, "invalid_pitch", Instant.now(), 8.0, false, false, true
+        );
+        pm.handleViolations(playerId, "LegitModded", List.of(proto), EnvironmentContext.NORMAL, 35.0);
+        assertEquals(0, pm.getKicks(playerId), "Network.ProtocolSequence must never auto-kick");
+        assertTrue(DISPATCHED_COMMANDS.isEmpty(), "Network.ProtocolSequence must never auto-ban");
+
+        // 2. Single check (Movement.Speed alone) must NOT punish when min-correlated-signals=2
+        pm.handleViolations(playerId, "LegitModded", List.of(eligibleEvent(playerId, "LegitModded", "Movement.Speed", false, 0.95)), EnvironmentContext.NORMAL, 35.0);
+        assertEquals(0, pm.getKicks(playerId), "Single signal family must not punish under min-correlated-signals=2");
+
+        // 3. Independent second family (Combat.ReachAndAura) corroborating within 60s unlocks kick
+        ViolationEvent reach = new ViolationEvent(
+                playerId, "LegitModded", "Combat.ReachAndAura", CheckCategory.COMBAT,
+                12.5, 0.95, "reach=4.2", Instant.now(), 12.0, false, false, true
+        );
+        pm.handleViolations(playerId, "LegitModded", List.of(reach), EnvironmentContext.NORMAL, 35.0);
+        assertEquals(1, pm.getKicks(playerId), "Two independent signal families must trigger graduated kick");
     }
 }

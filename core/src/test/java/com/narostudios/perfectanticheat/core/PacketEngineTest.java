@@ -950,4 +950,37 @@ class PacketEngineTest {
         );
         assertEquals(0.75, afterClear.confidence(), 1e-6);
     }
+
+    @Test
+    void protocolSequenceIgnoresInternalReorderingDelaysDuplicatesAndDetectsMalformedPackets() {
+        PacketEngine engine = new PacketEngine(AnticheatConfig.defaults());
+        UUID player = UUID.randomUUID();
+        EnvironmentContext via1204 = new EnvironmentContext(
+                false, false, false, false, false, false, 18.5, 765, false, false
+        );
+
+        // Reordered synthetic sequenceIds, decreasing timestamps, duplicates, and ViaVersion translated bursts
+        long[] seqs = {100L, 5L, 5L, 999_999_999L, 12L, 12L, 8L};
+        long[] times = {500_000_000L, 100_000_000L, 100_000_000L, 800_000_000L, 200_000_000L, 200_000_000L, 250_000_000L};
+        for (int i = 0; i < seqs.length; i++) {
+            engine.process("ModdedViaPlayer", new PacketFrame(
+                    player, PacketType.POSITION_LOOK, times[i],
+                    i * 0.2, 64.0, 0.0, 45.0f, 10.0f,
+                    true, false, false, 0.0, seqs[i]
+            ), via1204);
+        }
+        assertEquals(0.0, engine.violationEngine().currentVl(player, "Network.ProtocolSequence"),
+                "Reordered synthetic IDs, duplicates, and delayed frames must never flag Network.ProtocolSequence");
+
+        // Genuinely malformed pitch (>90.05) and NaN coordinates must still be detected (but marked experimental/non-punish)
+        for (int i = 0; i < 4; i++) {
+            engine.process("ModdedViaPlayer", new PacketFrame(
+                    player, PacketType.POSITION_LOOK, 900_000_000L + i * 50_000_000L,
+                    0.0, 64.0, 0.0, 45.0f, 125.0f,
+                    true, false, false, 0.0, 200L + i
+            ), via1204);
+        }
+        assertTrue(engine.violationEngine().currentVl(player, "Network.ProtocolSequence") > 0.0,
+                "Genuinely invalid pitch (125.0f) must still be detected by Network.ProtocolSequence");
+    }
 }

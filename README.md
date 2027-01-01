@@ -81,9 +81,9 @@ An honest, evidence-backed comparison against **GrimAC** and **Vulcan** (see **[
 ### `plugins/PerfectAnticheat/config.yml` Highlights
 - **Branding & Banners:** `terminal-logo.enabled` (72-column **NARO STUDIOS** ASCII logo on enable) and `chat-protection-banner` (`on-enable`, `on-join`, `delay-ticks`).
 - **Alerts:** `alerts.enabled-by-default`, custom `alerts.format`, and `alerts.console-alerts`.
-- **Graduated Punishments:** `kicks-before-ban: 3`, `min-correlated-confidence: 0.70`, and configurable kick/ban messages & broadcasts.
-- **Per-Check Controls:** Independent `enabled`, `max-vl`, `setback`, `punish`, `experimental`, and `vl-decay` settings for every check.
-- **Protections:** KeepAlive/Ping latency compensation, TPS/MSPT thresholds, knockback & environment grace ticks, and ViaVersion protocol margins.
+- **Graduated Punishments:** `kicks-before-ban: 3`, `min-correlated-confidence: 0.70`, enforced `min-correlated-signals: 2` independent signal families before any kick/ban, and independent `auto-kick.enabled` / `ban-on-kicks.enabled` toggles.
+- **Per-Check Controls:** Independent `enabled`, `max-vl`, `setback`, `punish`, `experimental`, and `vl-decay` settings for every check (`Network.ProtocolSequence` defaults to alert-only `punish: "none"`, `experimental: true`).
+- **Protections:** KeepAlive/Ping latency compensation, TPS/MSPT thresholds, knockback & AABB collision/environment grace ticks, and ViaVersion protocol margins.
 - **Offline Admin UI:** Open `admin-ui/index.html` locally in any browser (zero external CDN dependencies) to inspect exported player JSON snapshots without an external backend.
 
 See the [Configuration Guide](docs/configuration.md) for the full schema.
@@ -112,7 +112,7 @@ Built with **Gradle Kotlin DSL** and clean separation between transport contract
 
 | Module | Purpose |
 | :--- | :--- |
-| `:api` | Transport-agnostic contracts (`Check`, `CheckCategory`, `CheckConfig`, `CheckResult`, `EnvironmentContext`, `PacketFrame`, `PacketType`, `PlayerProfileSnapshot`, `ViolationEvent`) |
+| `:api` | Transport-agnostic contracts (`Check`, `CheckCategory`, `CheckConfig`, `CheckResult`, `CollisionContext`, `EnvironmentContext`, `PacketFrame`, `PacketType`, `PlayerProfileSnapshot`, `ViolationEvent`) |
 | `:core` | Pure-Java engine (`PacketEngine`, `PlayerStateEngine`, `MovementPredictor`, `CombatAnalyzer`, `LatencyCompensator`, `EvidenceCorrelator`, `ViolationEngine`, `PacketReplayRecorder`, `DebugSnapshot`, `AnticheatConfig`) |
 | `:paper` | Paper `26.4` (`api-version: "26.4"`, Java `25`, `folia-supported: true`) plugin (`PerfectAnticheatPlugin`, `PerfectAcCommand`, `PaperConfig`, `AlertManager`, `PunishmentManager`, `PacketEventsBridge`, `PaperEnvironmentSampler`) integrating `PacketEvents` `2.15.1` and optional `ViaVersion` / `ViaBackwards` (`5.13.2`) / `ViaRewind` |
 | `:benchmarks` | OpenJDK JMH hot-path benchmarks (`PacketEngineBenchmark`) |
@@ -130,7 +130,7 @@ gradle :benchmarks:runJmh --no-daemon
 
 | Verification Area | Status | Details |
 | :--- | :--- | :--- |
-| **Unit & Replay Tests** | **PASS (40 / 40)** | `40 passed, 0 failed, 0 skipped` (`:core:test` 33 incl. `ReplayDatasetTest`, `:paper:test` 7) |
+| **Unit & Replay Tests** | **PASS (42 / 42)** | `42 passed, 0 failed, 0 skipped` (`:core:test` 34 incl. `ReplayDatasetTest`, `:paper:test` 8) |
 | **JMH Benchmarks** | **PASS** | `830.7 ns/op` movement, `1703.8 ns/op` combat+look pair, `2930.7 ns/op` 100-player load (OpenJDK 21, JMH 1.37) |
 | **Server Smoke Test** | **PASS** | Repeatable `./scripts/verify-live-paper.sh` on `Paper 26.4-71-9e5b47f` (`Checks: 13`) with `packetevents v2.15.1`, `ViaVersion v5.13.2`, `ViaBackwards v5.13.2` (0 errors) |
 | **Live Client Gameplay** | **NOT TESTED** | Real Minecraft client packet-by-packet gameplay & hacked-client false-positive soak testing have not yet been executed |

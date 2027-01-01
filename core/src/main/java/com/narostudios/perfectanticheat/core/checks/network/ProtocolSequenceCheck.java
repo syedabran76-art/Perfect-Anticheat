@@ -7,8 +7,9 @@ import com.narostudios.perfectanticheat.api.PacketFrame;
 import com.narostudios.perfectanticheat.api.PacketType;
 
 /**
- * BadPackets & protocol integrity check: validates finite coordinates, pitch bounds,
- * non-decreasing timestamps, sequence consistency, and valid attack target distances.
+ * Genuine protocol integrity check: validates finite coordinates/rotations, valid pitch bounds,
+ * and valid attack target distances. Never flags internal event counters, packet arrival order,
+ * duplicate/delayed packets, or ViaVersion/modded client timing variations.
  */
 public final class ProtocolSequenceCheck implements Check {
     @Override
@@ -22,8 +23,13 @@ public final class ProtocolSequenceCheck implements Check {
     }
 
     @Override
+    public boolean isExperimental() {
+        return true;
+    }
+
+    @Override
     public CheckResult evaluate(PacketFrame current, PacketFrame previous, double estimatedRttMs) {
-        if (!current.hasFiniteCoordinates()) {
+        if (!current.hasFiniteCoordinates() || !Float.isFinite(current.yaw()) || !Float.isFinite(current.pitch())) {
             return CheckResult.flag(1.0, 3.0, "non_finite_packet_coordinates");
         }
         if (current.pitch() < -90.05f || current.pitch() > 90.05f) {
@@ -33,22 +39,6 @@ public final class ProtocolSequenceCheck implements Check {
                 && (!Double.isFinite(current.targetDistance()) || current.targetDistance() < 0.0)) {
             return CheckResult.flag(0.95, 1.5, String.format("invalid_attack_distance=%.3f", current.targetDistance()));
         }
-        if (previous != null && isOrderedInboundFrame(current.type()) && isOrderedInboundFrame(previous.type())) {
-            if (current.sequenceId() < previous.sequenceId()) {
-                return CheckResult.flag(0.88, 1.5,
-                        String.format("out_of_order_seq=%d<%d", current.sequenceId(), previous.sequenceId()));
-            }
-            if (current.timestampNanos() < previous.timestampNanos()) {
-                return CheckResult.flag(0.85, 1.2,
-                        String.format("decreasing_timestamp=%d<%d", current.timestampNanos(), previous.timestampNanos()));
-            }
-        }
         return CheckResult.PASS;
-    }
-
-    private static boolean isOrderedInboundFrame(PacketType type) {
-        return type != PacketType.KEEP_ALIVE_ACK
-                && type != PacketType.PING_ACK
-                && type != PacketType.SERVER_VELOCITY;
     }
 }

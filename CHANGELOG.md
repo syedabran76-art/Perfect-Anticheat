@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0-alpha.5] — 2027-01-01
+### Fixed
+- **Critical `Network.ProtocolSequence` False-Positive Fix**:
+  - **Root Cause**: `ProtocolSequenceCheck` previously compared internally generated `sequenceId` counters and local `System.nanoTime()` arrival timestamps across Netty/ViaVersion/modded client frames and bypassed `EvidenceCorrelator`, while `PunishmentManager` did not enforce `punishments.min-correlated-signals`.
+  - **Protocol Validation**: Removed synthetic `out_of_order_seq` and `decreasing_timestamp` checks from `ProtocolSequenceCheck`, retaining only genuine malformed protocol validation (`NaN`/`±Infinity` coordinates/rotations, `|pitch| > 90.05f`, invalid attack target distances) routed through `EvidenceCorrelator`.
+  - **Alert-Only Default**: Set `checks.network.protocol-sequence` to `punish: "none"`, `setback: false`, `experimental: true` by default and blocked `Network.ProtocolSequence` from triggering automatic kicks or bans.
+  - **Enforced Independent-Signal Punishment Gate**: Parsed and enforced `punishments.min-correlated-signals: 2` in `PaperConfig` and `PunishmentManager`, requiring `>= 2` distinct `SignalFamily` observations within a 60s freshness window (with 150ms same-family deduplication) before any automatic kick or ban executes.
+### Verification
+- Expanded test suite to **42 passed, 0 failed, 0 skipped** (`:core:test` 34 incl. `ReplayDatasetTest`, `:paper:test` 8).
+- Verified live Paper `26.4-71-9e5b47f` harness (`./scripts/verify-live-paper.sh`, 0 errors). Real Minecraft client packet-by-packet gameplay and live Folia execution remain **NOT TESTED**.
+
 ## [0.1.0-alpha.4] — 2026-12-31
 ### Added
 - **Independent Auto-Kick & 3-Kick Auto-Ban Toggles**:

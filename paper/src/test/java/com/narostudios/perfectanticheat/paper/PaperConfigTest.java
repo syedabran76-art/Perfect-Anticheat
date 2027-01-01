@@ -45,6 +45,7 @@ class PaperConfigTest {
         assertTrue(cfg.resetKicksOnBan());
         assertFalse(cfg.allowExperimentalPunish());
         assertEquals(0.70, cfg.minCorrelatedConfidence(), 1e-6);
+        assertEquals(2, cfg.minCorrelatedSignals(), "punishments.min-correlated-signals must default to 2");
         assertEquals(450.0, cfg.maxPunishPingMs(), 1e-6);
         assertTrue(cfg.tpsProtectionEnabled());
         assertEquals(18.0, cfg.minTpsForPunish(), 1e-6);
@@ -72,6 +73,9 @@ class PaperConfigTest {
             assertTrue(mapped.get(checkId).enabled(), "Check should be enabled by default: " + checkId);
         }
 
+        assertTrue(mapped.get("Network.ProtocolSequence").experimental());
+        assertFalse(mapped.get("Network.ProtocolSequence").setback());
+        assertEquals("none", cfg.punishMode("Network.ProtocolSequence"));
         assertTrue(mapped.get("Network.TimingAnomaly").experimental());
         assertTrue(mapped.get("PlayerAction.ScaffoldAndInventory").experimental());
         assertFalse(mapped.get("Movement.Speed").experimental());
